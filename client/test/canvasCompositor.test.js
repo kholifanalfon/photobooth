@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FRAME_CONFIGS,
+  PHOTO_FILTER_PRESETS,
+  resolveFilterCss,
   calculateCenterCrop,
   drawRoundRect,
   loadImage,
@@ -18,6 +20,7 @@ function createMockCanvas(hasRoundRect = true) {
     lineWidth: 0,
     textAlign: '',
     font: '',
+    filter: 'none',
     calls: operations,
     fillRect(x, y, w, h) {
       operations.push({ type: 'fillRect', x, y, w, h, fillStyle: this.fillStyle });
@@ -32,7 +35,7 @@ function createMockCanvas(hasRoundRect = true) {
       operations.push({ type: 'fillText', text, x, y, fillStyle: this.fillStyle, font: this.font, textAlign: this.textAlign });
     },
     drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh) {
-      operations.push({ type: 'drawImage', img, sx, sy, sw, sh, dx, dy, dw, dh });
+      operations.push({ type: 'drawImage', img, sx, sy, sw, sh, dx, dy, dw, dh, filter: this.filter });
     },
     save() {
       operations.push({ type: 'save' });
@@ -573,5 +576,47 @@ test('renderPhotoToPaper - Clean Raw Photo Paper Rendering Suite', async (t) => 
     });
     assert.strictEqual(res5x5.width, 591);
     assert.strictEqual(res5x5.height, 591);
+  });
+});
+
+test('PHOTO_FILTER_PRESETS & calculateCenterCrop pan/zoom', async (t) => {
+  await t.test('resolveFilterCss returns expected CSS filter or none', () => {
+    assert.ok(PHOTO_FILTER_PRESETS.length >= 5);
+    assert.strictEqual(resolveFilterCss('original'), 'none');
+    assert.ok(resolveFilterCss('bw').includes('grayscale'));
+    assert.strictEqual(resolveFilterCss('unknown_filter'), 'none');
+  });
+
+  await t.test('calculateCenterCrop shifts crop within image bounds with offsetX, offsetY, and zoom', () => {
+    // 1000x1000 source into 500x500 slot -> zoom=1 gives 0 shift; zoom=2 gives cropW=500, maxShift=250
+    const zoomed = calculateCenterCrop(1000, 1000, 500, 500, { offsetX: 1, offsetY: -1, zoom: 2 });
+    assert.strictEqual(zoomed.cropW, 500);
+    assert.strictEqual(zoomed.cropH, 500);
+    assert.strictEqual(zoomed.cropX, 500);
+    assert.strictEqual(zoomed.cropY, 0);
+
+    // Out-of-range offsets and zoom are clamped safely
+    const clamped = calculateCenterCrop(1000, 1000, 500, 500, { offsetX: 99, offsetY: -99, zoom: 10 });
+    assert.ok(clamped.cropX >= 0 && clamped.cropX + clamped.cropW <= 1000);
+    assert.ok(clamped.cropY >= 0 && clamped.cropY + clamped.cropH <= 1000);
+  });
+
+  await t.test('composePhotosToFrame applies filterPreset only to photos and resets filter afterward', async () => {
+    const { canvas, ctx, operations } = createMockCanvas(true);
+    const mockPhotos = [{ width: 1000, height: 1000 }];
+
+    await composePhotosToFrame(mockPhotos, {
+      layoutType: 'POLAROID_1',
+      filterPreset: 'bw',
+      slotTransforms: { 0: { offsetX: 0.5, offsetY: 0, zoom: 2 } },
+      customCanvas: canvas
+    });
+
+    const drawCalls = operations.filter((op) => op.type === 'drawImage');
+    assert.strictEqual(drawCalls.length, 1);
+    assert.ok(drawCalls[0].filter.includes('grayscale'));
+    assert.strictEqual(ctx.filter, 'none');
+    assert.strictEqual(drawCalls[0].sw, 500);
+    assert.strictEqual(drawCalls[0].sx, 375);
   });
 });

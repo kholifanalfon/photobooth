@@ -2,7 +2,13 @@ import React, { useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Camera, Loader2, RotateCcw, Check, RefreshCw, X, FlipHorizontal, Timer, Zap, ZapOff, Maximize, Minimize } from 'lucide-react';
 import { audioFx } from '../utils/audioEffects.js';
-import { FRAME_CONFIGS } from '../utils/canvasCompositor.js';
+import { FRAME_CONFIGS, calculateCenterCrop, loadImage } from '../utils/canvasCompositor.js';
+import {
+  clampCropValue,
+  getPointerDistance,
+  computePinchZoom,
+  computePanOffsets
+} from '../utils/cropGestureMath.js';
 
 export default function CameraSession({
   layoutConfig,
@@ -31,6 +37,10 @@ export default function CameraSession({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFlashSupported, setIsFlashSupported] = useState(false);
   const [isFlashEnabled, setIsFlashEnabled] = useState(false);
+  const [reviewCrop, setReviewCrop] = useState({ offsetX: 0, offsetY: 0, zoom: 1 });
+  const reviewDragRef = useRef(null);
+  const reviewPointersRef = useRef(new Map());
+  const reviewPinchRef = useRef(null);
 
   const totalPhotos =
     layoutConfig?.photoCount ||
@@ -373,14 +383,42 @@ export default function CameraSession({
 
   const handleRetake = () => {
     setPoseReviewPhoto(null);
+    setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
   };
 
-  const handleAcceptPhoto = () => {
+  const bakeReviewCrop = async (dataUrl, crop) => {
+    const isDefault =
+      Math.abs(crop?.offsetX || 0) < 0.001 &&
+      Math.abs(crop?.offsetY || 0) < 0.001 &&
+      Math.abs((crop?.zoom || 1) - 1) < 0.001;
+    if (isDefault || typeof document === 'undefined') return dataUrl;
+
+    try {
+      const img = await loadImage(dataUrl);
+      const ratio = slotWidth > 0 && slotHeight > 0 ? slotWidth / slotHeight : 1;
+      const outW = Math.max(900, Number(slotWidth) || 900);
+      const outH = Math.max(300, Math.round(outW / ratio));
+      const { cropX, cropY, cropW, cropH } = calculateCenterCrop(img.width, img.height, outW, outH, crop);
+      const canvas = document.createElement('canvas');
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return dataUrl;
+      ctx.drawImage(img, cropX, cropY, cropW, cropH, 0, 0, outW, outH);
+      return canvas.toDataURL('image/jpeg', 0.95);
+    } catch {
+      return dataUrl;
+    }
+  };
+
+  const handleAcceptPhoto = async () => {
     if (!poseReviewPhoto) return;
-    const nextPhotos = [...capturedPhotosRef.current, poseReviewPhoto];
+    const finalPhoto = await bakeReviewCrop(poseReviewPhoto, reviewCrop);
+    const nextPhotos = [...capturedPhotosRef.current, finalPhoto];
     capturedPhotosRef.current = nextPhotos;
     setCapturedPhotos(nextPhotos);
     setPoseReviewPhoto(null);
+    setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
 
     if (nextPhotos.length >= totalPhotos) {
       if (streamRef.current) {
@@ -542,13 +580,134 @@ export default function CameraSession({
           {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
         </button>
 
-        {/* Pose Review Overlay Snapshot (if photo captured) */}
+        {/* Pose Review Overlay Snapshot (if photo captured) — interactive pan & pinch crop */}
         {poseReviewPhoto && (
-          <img
-            src={poseReviewPhoto}
-            alt="Review Pose"
-            className="absolute inset-0 w-full h-full object-cover z-20"
-          />
+          <div
+            tabIndex={0}
+            aria-label="Geser dan pinch untuk crop foto"
+            className="absolute inset-0 z-20 overflow-hidden touch-none cursor-grab active:cursor-grabbing focus:outline-none"
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              reviewPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+              if (reviewPointersRef.current.size === 2) {
+                const pts = Array.from(reviewPointersRef.current.values());
+                reviewPinchRef.current = {
+                  initialDist: getPointerDistance(pts[0], pts[1]),
+                  initialZoom: reviewCrop.zoom || 1
+                };
+                reviewDragRef.current = null;
+              } else if (reviewPointersRef.current.size === 1) {
+                reviewDragRef.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                  offsetX: reviewCrop.offsetX || 0,
+                  offsetY: reviewCrop.offsetY || 0
+                };
+              }
+            }}
+            onPointerMove={(e) => {
+              if (reviewPointersRef.current.has(e.pointerId)) {
+                reviewPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+              }
+
+              if (reviewPointersRef.current.size >= 2 && reviewPinchRef.current) {
+                const pts = Array.from(reviewPointersRef.current.values());
+                const currDist = getPointerDistance(pts[0], pts[1]);
+                const nextZoom = computePinchZoom(
+                  reviewPinchRef.current.initialZoom,
+                  reviewPinchRef.current.initialDist,
+                  currDist,
+                  1,
+                  2.5
+                );
+                setReviewCrop((prev) => ({ ...prev, zoom: nextZoom }));
+                return;
+              }
+
+              if (reviewPointersRef.current.size === 1 && reviewDragRef.current) {
+                const rawDx = e.clientX - reviewDragRef.current.x;
+                const rawDy = e.clientY - reviewDragRef.current.y;
+                const { offsetX, offsetY } = computePanOffsets(
+                  reviewDragRef.current.offsetX,
+                  reviewDragRef.current.offsetY,
+                  rawDx,
+                  rawDy,
+                  120
+                );
+                setReviewCrop((prev) => ({
+                  ...prev,
+                  zoom: (prev.zoom || 1) <= 1 && (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4) ? 1.2 : prev.zoom,
+                  offsetX,
+                  offsetY
+                }));
+              }
+            }}
+            onPointerUp={(e) => {
+              reviewPointersRef.current.delete(e.pointerId);
+              if (reviewPointersRef.current.size < 2) reviewPinchRef.current = null;
+              if (reviewPointersRef.current.size === 1) {
+                const remaining = Array.from(reviewPointersRef.current.values())[0];
+                reviewDragRef.current = {
+                  x: remaining.x,
+                  y: remaining.y,
+                  offsetX: reviewCrop.offsetX || 0,
+                  offsetY: reviewCrop.offsetY || 0
+                };
+              } else if (reviewPointersRef.current.size === 0) {
+                reviewDragRef.current = null;
+              }
+            }}
+            onPointerCancel={(e) => {
+              reviewPointersRef.current.delete(e.pointerId);
+              if (reviewPointersRef.current.size < 2) reviewPinchRef.current = null;
+              if (reviewPointersRef.current.size === 0) reviewDragRef.current = null;
+            }}
+            onWheel={(e) => {
+              e.preventDefault();
+              const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
+              setReviewCrop((prev) => ({
+                ...prev,
+                zoom: clampCropValue(Number(((prev.zoom || 1) + step).toFixed(3)), 1, 2.5)
+              }));
+            }}
+            onKeyDown={(e) => {
+              const nudge = e.shiftKey ? 0.02 : 0.08;
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                setReviewCrop((prev) => ({ ...prev, offsetX: clampCropValue(prev.offsetX - nudge, -1, 1) }));
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                setReviewCrop((prev) => ({ ...prev, offsetX: clampCropValue(prev.offsetX + nudge, -1, 1) }));
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                setReviewCrop((prev) => ({ ...prev, offsetY: clampCropValue(prev.offsetY - nudge, -1, 1) }));
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setReviewCrop((prev) => ({ ...prev, offsetY: clampCropValue(prev.offsetY + nudge, -1, 1) }));
+              } else if (e.key === '+' || e.key === '=') {
+                e.preventDefault();
+                setReviewCrop((prev) => ({ ...prev, zoom: clampCropValue(Number((prev.zoom + 0.1).toFixed(2)), 1, 2.5) }));
+              } else if (e.key === '-' || e.key === '_') {
+                e.preventDefault();
+                setReviewCrop((prev) => ({ ...prev, zoom: clampCropValue(Number((prev.zoom - 0.1).toFixed(2)), 1, 2.5) }));
+              } else if (e.key === '0') {
+                e.preventDefault();
+                setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
+              }
+            }}
+          >
+            <img
+              src={poseReviewPhoto}
+              alt="Review Pose"
+              draggable={false}
+              className="w-full h-full object-cover pointer-events-none select-none"
+              style={{
+                transformOrigin: 'center center',
+                transform: `scale(${reviewCrop.zoom || 1}) translate(${-(reviewCrop.offsetX || 0) * (((reviewCrop.zoom || 1) - 1) / (2 * (reviewCrop.zoom || 1))) * 100}%, ${-(reviewCrop.offsetY || 0) * (((reviewCrop.zoom || 1) - 1) / (2 * (reviewCrop.zoom || 1))) * 100}%)`
+              }}
+            />
+          </div>
         )}
 
         {/* Big Countdown Overlay */}
@@ -572,21 +731,43 @@ export default function CameraSession({
       {/* Bottom Controls (Matching Screenshot: Mirror: Off/On, START, Flash: On/Off) */}
       <div className="z-20 flex flex-col items-center gap-2 w-full max-w-lg pt-2 shrink-0">
         {poseReviewPhoto ? (
-          <div className="flex flex-col sm:flex-row items-center gap-2 w-full max-w-sm">
-            <button
-              onClick={handleRetake}
-              className="w-full sm:flex-1 py-2.5 px-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-xs transition-all cursor-pointer active:scale-98"
-            >
-              <RotateCcw size={15} className="text-slate-500" />
-              Foto Ulang (Retake)
-            </button>
-            <button
-              onClick={handleAcceptPhoto}
-              className="w-full sm:flex-1 py-2.5 px-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all cursor-pointer active:scale-98"
-            >
-              <Check size={15} />
-              Gunakan Foto Ini
-            </button>
+          <div className="flex flex-col items-center gap-2 w-full max-w-sm">
+            <div className="w-full flex items-center gap-2 bg-white/95 border border-slate-200 rounded-full px-3 py-1 shadow-2xs text-[11px]">
+              <span className="font-semibold text-slate-600 shrink-0">Zoom</span>
+              <input
+                type="range"
+                min="1"
+                max="2.5"
+                step="0.05"
+                value={reviewCrop.zoom || 1}
+                onChange={(e) => setReviewCrop((prev) => ({ ...prev, zoom: Number(e.target.value) }))}
+                className="flex-1 accent-rose-600 cursor-pointer"
+              />
+              <span className="font-mono text-slate-600 w-8 text-right">{(reviewCrop.zoom || 1).toFixed(1)}x</span>
+              <button
+                type="button"
+                onClick={() => setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 })}
+                className="text-rose-600 hover:text-rose-700 font-bold pl-1 cursor-pointer"
+              >
+                Reset
+              </button>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center gap-2 w-full">
+              <button
+                onClick={handleRetake}
+                className="w-full sm:flex-1 py-2.5 px-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-xs transition-all cursor-pointer active:scale-98"
+              >
+                <RotateCcw size={15} className="text-slate-500" />
+                Foto Ulang (Retake)
+              </button>
+              <button
+                onClick={handleAcceptPhoto}
+                className="w-full sm:flex-1 py-2.5 px-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all cursor-pointer active:scale-98"
+              >
+                <Check size={15} />
+                Gunakan Foto Ini
+              </button>
+            </div>
           </div>
         ) : (
           <div className="flex items-center justify-center gap-3 sm:gap-4 w-full">

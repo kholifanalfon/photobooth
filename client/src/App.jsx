@@ -12,6 +12,7 @@ import EventManagerModal from './components/EventManagerModal.jsx';
 import AdminExitModal from './components/AdminExitModal.jsx';
 import { resolveApiUrl } from './utils/apiConfig.js';
 import { SLOT_PRESETS } from './constants/framePresets.js';
+import { saveDeviceFrame, loadDeviceFrame } from './utils/deviceFrameMemory.js';
 import {
   readAdminSessionTimestamp,
   touchAdminSession,
@@ -479,13 +480,22 @@ export default function App() {
     let newSessionId = 'sess_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
     setCurrentSessionId(newSessionId);
 
-    // Langsung pindah ke halaman pilih frame secara instan tanpa modal
-    setIsLoadingFrames(true);
-    setFrameLoadingProgress({
-      percent: 30,
-      message: 'Menghubungkan ke server photobooth...'
-    });
-    setCurrentStep('FRAME_PICKER');
+    // Check if this device already selected a frame previously for this event
+    const rememberedFrame = loadDeviceFrame(activeEvent?.id, activeFrames);
+    if (rememberedFrame) {
+      setLayoutConfig(rememberedFrame);
+      setIsLoadingFrames(false);
+      setFrameLoadingProgress(null);
+      setCurrentStep('CAMERA');
+    } else {
+      // Langsung pindah ke halaman pilih frame secara instan tanpa modal
+      setIsLoadingFrames(true);
+      setFrameLoadingProgress({
+        percent: 30,
+        message: 'Menghubungkan ke server photobooth...'
+      });
+      setCurrentStep('FRAME_PICKER');
+    }
 
     // Lakukan pembuatan sesi ke server dan preload frame di background halaman FrameSelector
     try {
@@ -555,6 +565,7 @@ export default function App() {
   };
 
   const handleConfirmFrame = (config) => {
+    saveDeviceFrame(activeEvent?.id, config);
     setLayoutConfig(config);
     setCurrentStep('CAMERA');
   };
