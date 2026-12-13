@@ -196,12 +196,12 @@ test('PRINTER_MODEL_OPTIONS & getPrinterProfile resolution', () => {
   assert.equal(b1.printheadPixels, 384);
   assert.equal(b1.taskType, 'B1');
 
-  // Niimbot B21 Vintage (V1) uses B21_V1 protocol (total count)
+  // Niimbot B21 standard uses B1 protocol (setPageSize6b with exact 1 copy)
   const b21 = getPrinterProfile('b21');
   assert.equal(b21.dpi, 203);
   assert.equal(b21.printheadPixels, 384);
-  assert.equal(b21.taskType, 'B21_V1');
-  assert.equal(b21.modelId, 768);
+  assert.equal(b21.taskType, 'B1');
+  assert.equal(b21.modelId, 775);
 
   // Niimbot B21S uses D110 protocol
   const b21s = getPrinterProfile('b21s');
@@ -224,7 +224,7 @@ test('PRINTER_MODEL_OPTIONS & getPrinterProfile resolution', () => {
   const detectedB21 = getPrinterProfile(null, 'Niimbot B21');
   assert.equal(detectedB21.id, 'b21');
   assert.equal(detectedB21.dpi, 203);
-  assert.equal(detectedB21.taskType, 'B21_V1');
+  assert.equal(detectedB21.taskType, 'B1');
 });
 
 test('resolveImageToCanvas - Source validation & canvas resolution', async () => {
@@ -246,13 +246,14 @@ test('resolveImageToCanvas - Source validation & canvas resolution', async () =>
   assert.ok(strResolved);
 });
 
-test('WebBluetoothPrinter - B21 / B21_V1 single label feed protection (no duplicate printEnd)', async () => {
+test('WebBluetoothPrinter - B21 / B1 single label feed protection (no 5x duplicate, no duplicate printEnd)', async () => {
   const b21Profile = getPrinterProfile('b21');
-  assert.equal(b21Profile.taskType, 'B21_V1');
+  assert.equal(b21Profile.taskType, 'B1');
 
   let printEndCalledCount = 0;
   let waitForFinishedCalledCount = 0;
   let printPageCalledCount = 0;
+  let createdTaskType = null;
 
   const mockTask = {
     setPrintOptions() {},
@@ -269,6 +270,7 @@ test('WebBluetoothPrinter - B21 / B21_V1 single label feed protection (no duplic
   const mockProtocol = {
     setPacketTimeout() {},
     newPrintTask(taskType, opts) {
+      createdTaskType = taskType;
       return mockTask;
     },
     async printEnd() {
@@ -281,10 +283,10 @@ test('WebBluetoothPrinter - B21 / B21_V1 single label feed protection (no duplic
     isConnected: () => true,
     stopHeartbeat() {},
     startHeartbeat() {},
-    getPrintTaskType: () => 'B21_V1',
+    getPrintTaskType: () => 'B21_V1', // Even if hardware/library returns legacy B21_V1
     getModelMetadata: () => ({ printheadPixels: 384, dpi: 203 }),
     protocol: mockProtocol,
-    printerInfo: { modelId: 768 }
+    printerInfo: { modelId: 775 }
   };
 
   bluetoothPrinter.isConnected = true;
@@ -293,27 +295,30 @@ test('WebBluetoothPrinter - B21 / B21_V1 single label feed protection (no duplic
 
   const mockCanvas = createMockCanvas(384, 240);
 
-  // 1. Print with B21 preset
+  // 1. Print with B21 preset: should automatically remap B21_V1 to B1 and send exactly 1 copy
   await bluetoothPrinter.printImage(mockCanvas, {
     printerModelPreset: 'b21',
     labelWidthMm: 50,
     labelHeightMm: 30
   });
 
-  // Verify that printPage was called exactly once
+  // Verify taskType was safely mapped to 'B1' (never B21_V1 which causes 5x duplicate prints)
+  assert.equal(createdTaskType, 'B1');
+  // Verify that printPage was called exactly once with quantity 1
   assert.equal(printPageCalledCount, 1);
-  // Verify that waitForFinished (which polls printEnd and hangs) was NOT called
+  // Verify that waitForFinished (which polls printEnd and hangs) was NOT called for B21
   assert.equal(waitForFinishedCalledCount, 0);
-  // Verify that protocol.printEnd was NOT called (which causes duplicate print / double label feed on B21)
+  // Verify that protocol.printEnd was NOT called for B21 (auto-advances to gap without duplicate feeds)
   assert.equal(printEndCalledCount, 0);
 
-  // 2. Test B1: B1 DOES require protocol.printEnd()
+  // 2. Test genuine B1: B1 DOES require waitForFinished and protocol.printEnd()
   mockNiimbotClient.getPrintTaskType = () => 'B1';
   await bluetoothPrinter.printImage(mockCanvas, {
     printerModelPreset: 'b1',
     labelWidthMm: 50,
     labelHeightMm: 30
   });
+  assert.equal(createdTaskType, 'B1');
   assert.equal(waitForFinishedCalledCount, 1);
   assert.equal(printEndCalledCount, 1);
 
