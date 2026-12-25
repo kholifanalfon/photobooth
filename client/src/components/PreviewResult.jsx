@@ -1,7 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Printer, QrCode, RefreshCcw, CheckCircle2, AlertCircle, Loader2, Layers, Image as ImageIcon, Check, SlidersHorizontal } from 'lucide-react';
-import { composePhotosToFrame, renderPhotoToPaper } from '../utils/canvasCompositor.js';
+import { Printer, QrCode, RefreshCcw, CheckCircle2, AlertCircle, Loader2, Layers, Image as ImageIcon, Check, SlidersHorizontal, Sparkles, Move, RotateCcw, ArrowLeftRight } from 'lucide-react';
+import { composePhotosToFrame, renderPhotoToPaper, PHOTO_FILTER_PRESETS } from '../utils/canvasCompositor.js';
+import {
+  clampCropValue,
+  getPointerDistance,
+  computePinchZoom,
+  computePanOffsets
+} from '../utils/cropGestureMath.js';
 import QrModal from './QrModal.jsx';
 import ResetConfirmModal from './ResetConfirmModal.jsx';
 import PrintProgressModal from './PrintProgressModal.jsx';
@@ -41,6 +47,11 @@ export default function PreviewResult({
   const [uploadError, setUploadError] = useState(false);
   const [fullFrameCopies, setFullFrameCopies] = useState(1);
   const [itemCopies, setItemCopies] = useState({});
+  const [selectedFilter, setSelectedFilter] = useState('original');
+  const [slotTransforms, setSlotTransforms] = useState({});
+  const [isCropEditorOpen, setIsCropEditorOpen] = useState(false);
+  const [activeCropSlot, setActiveCropSlot] = useState(0);
+  const [photoOrder, setPhotoOrder] = useState(() => (Array.isArray(photos) ? photos.map((_, idx) => idx) : []));
 
   const printTimerRef = useRef(null);
   const isPrintingRef = useRef(false);
@@ -49,6 +60,9 @@ export default function PreviewResult({
   const isMountedRef = useRef(true);
   const printCancelRef = useRef(false);
   const printProgressInfoRef = useRef({ currentSheet: 1, totalSheets: 1 });
+  const dragStartRef = useRef(null);
+  const activePointersRef = useRef(new Map());
+  const pinchStartRef = useRef(null);
 
   // Choice items for print selection: Full Frame composite + all pose photos
   const choiceItems = [];
@@ -108,19 +122,57 @@ export default function PreviewResult({
     }
   }, [isPrintChoiceOpen]);
 
+  const orderedPhotos = (Array.isArray(photos) && photoOrder.length === photos.length)
+    ? photoOrder.map((origIdx) => photos[origIdx])
+    : photos;
+
+  const swapPhotoSlots = (fromIdx, toIdx) => {
+    if (
+      !Array.isArray(photos) ||
+      fromIdx < 0 ||
+      toIdx < 0 ||
+      fromIdx >= photos.length ||
+      toIdx >= photos.length ||
+      fromIdx === toIdx
+    ) {
+      return;
+    }
+    setPhotoOrder((prev) => {
+      const base = prev.length === photos.length ? [...prev] : photos.map((_, i) => i);
+      const tmp = base[fromIdx];
+      base[fromIdx] = base[toIdx];
+      base[toIdx] = tmp;
+      return base;
+    });
+    setSlotTransforms((prev) => {
+      const next = { ...prev };
+      const fromT = next[fromIdx];
+      const toT = next[toIdx];
+      if (toT) next[fromIdx] = toT;
+      else delete next[fromIdx];
+      if (fromT) next[toIdx] = fromT;
+      else delete next[toIdx];
+      return next;
+    });
+    setActiveCropSlot(toIdx);
+    setQrCodeDataUri(null);
+  };
+
   // Compose Full Frame composite locally in canvas for instant preview
   useEffect(() => {
     let isSubscribed = true;
 
     async function renderComposite() {
-      if (!photos || photos.length === 0) return;
+      if (!orderedPhotos || orderedPhotos.length === 0) return;
 
       try {
-        const res = await composePhotosToFrame(photos, {
+        const res = await composePhotosToFrame(orderedPhotos, {
           layoutType: layoutConfig?.layoutType || 'STRIP_3',
           frameColor: layoutConfig?.palette?.hex || layoutConfig?.frameColor || '#FFFFFF',
           textColor: layoutConfig?.palette?.text || layoutConfig?.textColor || '#1e293b',
-          customFrame: layoutConfig?.customFrame
+          customFrame: layoutConfig?.customFrame,
+          filterPreset: selectedFilter,
+          slotTransforms
         });
 
         if (isSubscribed && res?.dataUrl) {
@@ -142,7 +194,7 @@ export default function PreviewResult({
     return () => {
       isSubscribed = false;
     };
-  }, [photos, layoutConfig]);
+  }, [photos, photoOrder, layoutConfig, selectedFilter, slotTransforms]);
 
   // Auto-save session results (composite full frame + individual poses) to backend & database
   useEffect(() => {
@@ -482,7 +534,7 @@ export default function PreviewResult({
         return;
       }
 
-      // Kiosk Server API Print
+      // Kiosk Server API Print or Windows Print Agent Relay
       setPrintStatus(
         printJobs.length > 1 || totalSheetsToPrint > 1
           ? `Mengirim ${totalSheetsToPrint} lembar ke printer...`
@@ -501,6 +553,7 @@ export default function PreviewResult({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            printMethod,
             copies: job.copies,
             printerName,
             paperSize: printerConfig.paperSize || layoutConfig?.customFrame?.paperSize || '4R',
@@ -509,12 +562,48 @@ export default function PreviewResult({
             sheetIndex: i,
             totalSheets: printJobs.length,
             imageUrl: job.url,
-            imageBase64: job.url
+            imageBase64: job.url,
+            imageDataUrl: job.url
           })
         });
 
         if (!res.ok) {
-          throw new Error(`Print server returned status ${res.status}`);
+          let errPayload = null;
+          try {
+            errPayload = await res.json();
+          } catch {
+            errPayload = null;
+          }
+          const serverMsg = errPayload?.error || `Print server returned status ${res.status}`;
+          const err = new Error(serverMsg);
+          err.isAgentError = printMethod === 'agent';
+          throw err;
+        }
+
+        if (printMethod === 'agent') {
+          const data = await res.json();
+          const jobId = data?.jobId;
+          if (jobId) {
+            const jobStatusUrl = resolveApiUrl(`/api/print/jobs/${encodeURIComponent(jobId)}`, apiBaseUrl);
+            for (let attempt = 0; attempt < 15; attempt++) {
+              if (printCancelRef.current) break;
+              await new Promise((r) => setTimeout(r, 700));
+              try {
+                const statusRes = await fetch(jobStatusUrl);
+                if (statusRes.ok) {
+                  const jobState = await statusRes.json();
+                  if (jobState.status === 'COMPLETED') break;
+                  if (jobState.status === 'FAILED') {
+                    const failErr = new Error(jobState.error || 'Gagal mencetak di Print Agent Windows');
+                    failErr.isAgentError = true;
+                    throw failErr;
+                  }
+                }
+              } catch (pollErr) {
+                if (pollErr.isAgentError) throw pollErr;
+              }
+            }
+          }
         }
       }
 
@@ -539,6 +628,13 @@ export default function PreviewResult({
           setPrintStatus(null);
           printTimerRef.current = null;
         }, 2000);
+      } else if (err?.isAgentError) {
+        setPrintStatus(`Gagal cetak: ${err.message}`);
+        if (printTimerRef.current) clearTimeout(printTimerRef.current);
+        printTimerRef.current = setTimeout(() => {
+          setPrintStatus(null);
+          printTimerRef.current = null;
+        }, 5000);
       } else {
         // Fallback: trigger native browser window print dialog
         setPrintStatus(null);
@@ -699,6 +795,363 @@ export default function PreviewResult({
             })}
           </div>
         )}
+
+        {/* Redesigned Studio Filter Swatches & Crop Toolbar */}
+        {Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
+          const thumbSrc = orderedPhotos[0];
+          const hasCustomEdits = Object.keys(slotTransforms).length > 0 || photoOrder.some((v, i) => v !== i);
+          return (
+            <div className="mt-2 w-full max-w-xl bg-white/95 border border-slate-200/90 rounded-2xl px-2.5 py-2 shadow-xs flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1 min-w-0">
+                {PHOTO_FILTER_PRESETS.map((preset) => {
+                  const isActive = selectedFilter === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedFilter(preset.id);
+                        setQrCodeDataUri(null);
+                      }}
+                      className={`group flex flex-col items-center gap-1 px-1.5 py-1 rounded-xl transition-all shrink-0 cursor-pointer ${
+                        isActive
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'bg-slate-50 hover:bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <div className={`w-8 h-8 rounded-lg overflow-hidden border ${
+                        isActive ? 'border-rose-400 ring-1 ring-rose-400' : 'border-slate-200'
+                      }`}>
+                        {thumbSrc ? (
+                          <img
+                            src={thumbSrc}
+                            alt={preset.label}
+                            className="w-full h-full object-cover"
+                            style={{ filter: preset.ctxFilter }}
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-slate-200" />
+                        )}
+                      </div>
+                      <span className="text-[10px] font-bold leading-none whitespace-nowrap">
+                        {preset.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="h-10 w-px bg-slate-200 shrink-0" />
+
+              <button
+                type="button"
+                onClick={() => setIsCropEditorOpen((prev) => !prev)}
+                className={`relative flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all shrink-0 cursor-pointer border ${
+                  isCropEditorOpen
+                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                    : 'bg-rose-50/80 hover:bg-rose-100 text-rose-700 border-rose-200'
+                }`}
+              >
+                <Move size={15} />
+                <span className="leading-none whitespace-nowrap">Geser & Crop</span>
+                {hasCustomEdits && !isCropEditorOpen && (
+                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+                )}
+              </button>
+            </div>
+          );
+        })()}
+
+        {/* Inline Per-Slot Pan, Zoom & Reorder Editor */}
+        {isCropEditorOpen && Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
+          const safeSlotIdx = Math.min(activeCropSlot, orderedPhotos.length - 1);
+          const currentTransform = slotTransforms[safeSlotIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
+          const activePhotoUrl = orderedPhotos[safeSlotIdx];
+          return (
+            <div className="mt-1.5 w-full max-w-md bg-white border border-slate-200 rounded-2xl p-2.5 shadow-sm shrink-0">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-1 overflow-x-auto">
+                  {orderedPhotos.map((_, sIdx) => (
+                    <button
+                      key={sIdx}
+                      type="button"
+                      draggable={orderedPhotos.length > 1}
+                      onDragStart={(e) => {
+                        e.dataTransfer?.setData('text/plain', String(sIdx));
+                      }}
+                      onDragOver={(e) => {
+                        if (orderedPhotos.length > 1) e.preventDefault();
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const fromIdx = Number(e.dataTransfer?.getData('text/plain'));
+                        if (Number.isInteger(fromIdx)) {
+                          swapPhotoSlots(fromIdx, sIdx);
+                        }
+                      }}
+                      onClick={() => setActiveCropSlot(sIdx)}
+                      className={`px-2 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer ${
+                        safeSlotIdx === sIdx
+                          ? 'bg-rose-500 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      Slot {sIdx + 1}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {orderedPhotos.length > 1 && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={safeSlotIdx === 0}
+                        onClick={() => swapPhotoSlots(safeSlotIdx, safeSlotIdx - 1)}
+                        title="Geser posisi foto ke slot sebelumnya"
+                        className="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[11px] font-bold text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        ← Geser
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeSlotIdx >= orderedPhotos.length - 1}
+                        onClick={() => swapPhotoSlots(safeSlotIdx, safeSlotIdx + 1)}
+                        title="Geser posisi foto ke slot berikutnya"
+                        className="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[11px] font-bold text-slate-700 flex items-center gap-0.5 cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        <ArrowLeftRight size={10} />
+                        <span>Geser →</span>
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSlotTransforms((prev) => {
+                        const next = { ...prev };
+                        delete next[safeSlotIdx];
+                        return next;
+                      });
+                      setQrCodeDataUri(null);
+                    }}
+                    className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCcw size={11} />
+                    <span>Reset</span>
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div
+                  tabIndex={0}
+                  aria-label={`Area crop Foto ${safeSlotIdx + 1}`}
+                  className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-slate-100 border border-slate-300 shrink-0 touch-none cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+                    if (activePointersRef.current.size === 2) {
+                      const pts = Array.from(activePointersRef.current.values());
+                      const initialDist = getPointerDistance(pts[0], pts[1]);
+                      pinchStartRef.current = {
+                        initialDist,
+                        initialZoom: currentTransform.zoom || 1
+                      };
+                      dragStartRef.current = null;
+                    } else if (activePointersRef.current.size === 1) {
+                      dragStartRef.current = {
+                        x: e.clientX,
+                        y: e.clientY,
+                        offsetX: currentTransform.offsetX || 0,
+                        offsetY: currentTransform.offsetY || 0
+                      };
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    if (activePointersRef.current.has(e.pointerId)) {
+                      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                    }
+
+                    if (activePointersRef.current.size >= 2 && pinchStartRef.current) {
+                      const pts = Array.from(activePointersRef.current.values());
+                      const currDist = getPointerDistance(pts[0], pts[1]);
+                      const nextZoom = computePinchZoom(
+                        pinchStartRef.current.initialZoom,
+                        pinchStartRef.current.initialDist,
+                        currDist,
+                        1,
+                        2.5
+                      );
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, zoom: nextZoom }
+                      }));
+                      setQrCodeDataUri(null);
+                      return;
+                    }
+
+                    if (activePointersRef.current.size === 1 && dragStartRef.current) {
+                      const rawDx = e.clientX - dragStartRef.current.x;
+                      const rawDy = e.clientY - dragStartRef.current.y;
+                      const { offsetX: nextX, offsetY: nextY } = computePanOffsets(
+                        dragStartRef.current.offsetX,
+                        dragStartRef.current.offsetY,
+                        rawDx,
+                        rawDy,
+                        56
+                      );
+                      const nextZoom = (currentTransform.zoom || 1) <= 1 && (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4)
+                        ? 1.2
+                        : (currentTransform.zoom || 1);
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, zoom: nextZoom, offsetX: nextX, offsetY: nextY }
+                      }));
+                      setQrCodeDataUri(null);
+                    }
+                  }}
+                  onPointerUp={(e) => {
+                    activePointersRef.current.delete(e.pointerId);
+                    if (activePointersRef.current.size < 2) {
+                      pinchStartRef.current = null;
+                    }
+                    if (activePointersRef.current.size === 1) {
+                      const remaining = Array.from(activePointersRef.current.values())[0];
+                      dragStartRef.current = {
+                        x: remaining.x,
+                        y: remaining.y,
+                        offsetX: currentTransform.offsetX || 0,
+                        offsetY: currentTransform.offsetY || 0
+                      };
+                    } else if (activePointersRef.current.size === 0) {
+                      dragStartRef.current = null;
+                    }
+                  }}
+                  onPointerCancel={(e) => {
+                    activePointersRef.current.delete(e.pointerId);
+                    if (activePointersRef.current.size < 2) pinchStartRef.current = null;
+                    if (activePointersRef.current.size === 0) dragStartRef.current = null;
+                  }}
+                  onWheel={(e) => {
+                    e.preventDefault();
+                    const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
+                    const nextZoom = clampCropValue(Number(((currentTransform.zoom || 1) + step).toFixed(3)), 1, 2.5);
+                    setSlotTransforms((prev) => ({
+                      ...prev,
+                      [safeSlotIdx]: { ...currentTransform, zoom: nextZoom }
+                    }));
+                    setQrCodeDataUri(null);
+                  }}
+                  onKeyDown={(e) => {
+                    const nudge = e.shiftKey ? 0.02 : 0.08;
+                    if (e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, offsetX: clampCropValue((currentTransform.offsetX || 0) - nudge, -1, 1) }
+                      }));
+                      setQrCodeDataUri(null);
+                    } else if (e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, offsetX: clampCropValue((currentTransform.offsetX || 0) + nudge, -1, 1) }
+                      }));
+                      setQrCodeDataUri(null);
+                    } else if (e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, offsetY: clampCropValue((currentTransform.offsetY || 0) - nudge, -1, 1) }
+                      }));
+                      setQrCodeDataUri(null);
+                    } else if (e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, offsetY: clampCropValue((currentTransform.offsetY || 0) + nudge, -1, 1) }
+                      }));
+                      setQrCodeDataUri(null);
+                    } else if (e.key === '+' || e.key === '=') {
+                      e.preventDefault();
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, zoom: clampCropValue(Number(((currentTransform.zoom || 1) + 0.1).toFixed(2)), 1, 2.5) }
+                      }));
+                      setQrCodeDataUri(null);
+                    } else if (e.key === '-' || e.key === '_') {
+                      e.preventDefault();
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, zoom: clampCropValue(Number(((currentTransform.zoom || 1) - 0.1).toFixed(2)), 1, 2.5) }
+                      }));
+                      setQrCodeDataUri(null);
+                    } else if (e.key === '0') {
+                      e.preventDefault();
+                      setSlotTransforms((prev) => {
+                        const next = { ...prev };
+                        delete next[safeSlotIdx];
+                        return next;
+                      });
+                      setQrCodeDataUri(null);
+                    }
+                  }}
+                >
+                  {activePhotoUrl && (
+                    <>
+                      <img
+                        src={activePhotoUrl}
+                        alt={`Crop Foto ${safeSlotIdx + 1}`}
+                        draggable={false}
+                        className="w-full h-full object-cover pointer-events-none select-none"
+                        style={{
+                          transformOrigin: 'center center',
+                          transform: `scale(${currentTransform.zoom || 1}) translate(${-(currentTransform.offsetX || 0) * (((currentTransform.zoom || 1) - 1) / (2 * (currentTransform.zoom || 1))) * 100}%, ${-(currentTransform.offsetY || 0) * (((currentTransform.zoom || 1) - 1) / (2 * (currentTransform.zoom || 1))) * 100}%)`
+                        }}
+                      />
+                      <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3">
+                        <div className="border-r border-b border-white/25" />
+                        <div className="border-r border-b border-white/25" />
+                        <div className="border-b border-white/25" />
+                        <div className="border-r border-b border-white/25" />
+                        <div className="border-r border-b border-white/25" />
+                        <div className="border-b border-white/25" />
+                        <div className="border-r border-white/25" />
+                        <div className="border-r border-white/25" />
+                        <div />
+                      </div>
+                    </>
+                  )}
+                </div>
+                <div className="flex-1 space-y-1.5 text-[11px]">
+                  <div className="text-slate-500 font-medium">
+                    Geser untuk atur posisi, <b>pinch / scroll</b> untuk zoom, atau panah keyboard (<code>+</code>/<code>-</code>, <code>0</code> reset).
+                  </div>
+                  <label className="flex items-center gap-2">
+                    <span className="font-semibold text-slate-700 w-10">Zoom</span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="2.5"
+                      step="0.05"
+                      value={currentTransform.zoom || 1}
+                      onChange={(e) => {
+                        const zoom = Number(e.target.value);
+                        setSlotTransforms((prev) => ({
+                          ...prev,
+                          [safeSlotIdx]: { ...currentTransform, zoom }
+                        }));
+                        setQrCodeDataUri(null);
+                      }}
+                      className="flex-1 accent-rose-600 cursor-pointer"
+                    />
+                    <span className="w-9 text-right font-mono text-slate-600">{(currentTransform.zoom || 1).toFixed(1)}x</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* 2: printStatus Message */}

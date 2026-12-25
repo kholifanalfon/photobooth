@@ -127,6 +127,8 @@ export default function LandingConfigDrawer({
   const [previewFrameOpacity, setPreviewFrameOpacity] = useState(70);
   const [showPhotoPlaceholders, setShowPhotoPlaceholders] = useState(true);
   const [placeholderLayerMode, setPlaceholderLayerMode] = useState("under");
+  const [agentStatus, setAgentStatus] = useState({ connected: false, agentName: null, printers: [] });
+  const [isLoadingAgentStatus, setIsLoadingAgentStatus] = useState(false);
   const frameInputRef = useRef(null);
 
   const getApiBase = () => {
@@ -172,9 +174,30 @@ export default function LandingConfigDrawer({
     }
   };
 
+  const fetchAgentStatus = async () => {
+    setIsLoadingAgentStatus(true);
+    try {
+      const endpoint = resolveApiUrl("/api/print/agent-status", getApiBase());
+      const res = await fetch(endpoint);
+      if (res.ok) {
+        const data = await res.json();
+        setAgentStatus({
+          connected: Boolean(data.connected),
+          agentName: data.agentName || null,
+          printers: Array.isArray(data.printers) ? data.printers : []
+        });
+      }
+    } catch (err) {
+      console.warn("Gagal memeriksa status Print Agent:", err);
+    } finally {
+      setIsLoadingAgentStatus(false);
+    }
+  };
+
   React.useEffect(() => {
     if (isOpen) {
       fetchServerMedia();
+      fetchAgentStatus();
     }
   }, [isOpen]);
 
@@ -1189,6 +1212,8 @@ export default function LandingConfigDrawer({
                           <div className="text-[10px] text-emerald-700">
                             {config.printMethod === 'bluetooth'
                               ? (config.bluetoothDeviceName ? `Web Bluetooth (${config.bluetoothDeviceName})` : 'Web Bluetooth: Siap Dipasangkan')
+                              : config.printMethod === 'agent'
+                              ? (agentStatus.connected ? `Print Agent Online (${config.printerName || 'EPSON L3251 Series'})` : 'Print Agent: Menunggu Koneksi Windows')
                               : config.printMethod === 'browser'
                               ? 'Dialog Browser: window.print()'
                               : 'Kiosk Silent: Siap Mencetak (/api/print)'}
@@ -1207,8 +1232,8 @@ export default function LandingConfigDrawer({
                         <span>Metode & Otomatisasi Cetak</span>
                       </label>
 
-                      {/* Mode Kiosk Silent vs Web Bluetooth vs Native Browser */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {/* Mode Kiosk Silent vs Print Agent vs Web Bluetooth vs Native Browser */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         <button
                           type="button"
                           onClick={() => onUpdateConfig({ printMethod: 'kiosk' })}
@@ -1223,6 +1248,30 @@ export default function LandingConfigDrawer({
                           </div>
                           <div className="text-[10px] text-slate-500 mt-0.5">
                             Cetak background driver sistem
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateConfig({
+                              printMethod: 'agent',
+                              printerName: config.printerName || 'EPSON L3251 Series',
+                              paperSize: config.paperSize || '4R'
+                            });
+                            fetchAgentStatus();
+                          }}
+                          className={`p-2.5 rounded-xl border text-left text-xs transition-all cursor-pointer ${
+                            config.printMethod === 'agent'
+                              ? 'border-rose-500 bg-rose-50/60 text-rose-800 font-semibold shadow-2xs'
+                              : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                          }`}
+                        >
+                          <div className="font-bold flex items-center gap-1">
+                            <Printer size={12} className="text-emerald-600" /> Print Agent
+                          </div>
+                          <div className="text-[10px] text-slate-500 mt-0.5">
+                            Silent Epson L3251 via Windows Relay
                           </div>
                         </button>
 
@@ -1260,6 +1309,84 @@ export default function LandingConfigDrawer({
                           </div>
                         </button>
                       </div>
+
+                      {/* Windows Print Agent Config Card (Epson L3251) */}
+                      {config.printMethod === 'agent' && (
+                        <div className="p-3 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-2.5 animate-fade-in">
+                          <div className="flex items-center justify-between gap-2">
+                            <div>
+                              <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
+                                <Printer size={13} className="text-emerald-600" />
+                                <span>Windows Print Agent (Epson L3251)</span>
+                              </div>
+                              <div className="text-[10px] text-emerald-700/90 mt-0.5">
+                                {agentStatus.connected
+                                  ? `Terhubung ke ${agentStatus.agentName || 'Windows Agent'}`
+                                  : 'Offline — Jalankan start-printer.bat di laptop Windows'}
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                                agentStatus.connected
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'bg-rose-100 text-rose-700'
+                              }`}>
+                                {agentStatus.connected ? 'Online' : 'Offline'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={fetchAgentStatus}
+                                disabled={isLoadingAgentStatus}
+                                className="p-1 rounded-lg bg-white border border-emerald-200 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                                title="Refresh status Print Agent"
+                              >
+                                <RefreshCw size={12} className={isLoadingAgentStatus ? 'animate-spin' : ''} />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div>
+                              <label className="block text-[10px] font-semibold text-emerald-900 mb-1">
+                                Nama Printer Windows
+                              </label>
+                              {agentStatus.printers.length > 0 ? (
+                                <select
+                                  value={config.printerName || agentStatus.printers[0]}
+                                  onChange={(e) => onUpdateConfig({ printerName: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800"
+                                >
+                                  {agentStatus.printers.map((p) => (
+                                    <option key={p} value={p}>{p}</option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type="text"
+                                  value={config.printerName || 'EPSON L3251 Series'}
+                                  onChange={(e) => onUpdateConfig({ printerName: e.target.value })}
+                                  placeholder="EPSON L3251 Series"
+                                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800"
+                                />
+                              )}
+                            </div>
+                            <div>
+                              <label className="block text-[10px] font-semibold text-emerald-900 mb-1">
+                                Ukuran Kertas
+                              </label>
+                              <select
+                                value={config.paperSize || '4R'}
+                                onChange={(e) => onUpdateConfig({ paperSize: e.target.value })}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800"
+                              >
+                                <option value="4R">4R (10 x 15 cm)</option>
+                                <option value="A4">A4</option>
+                                <option value="AUTO">Sesuai Driver Printer</option>
+                              </select>
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Bluetooth Pairing & Printer Config Card */}
                       {config.printMethod === 'bluetooth' && (

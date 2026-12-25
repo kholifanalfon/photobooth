@@ -4,7 +4,7 @@
  *
  * Supports:
  * - Native NIIMBOT Bluetooth Printers (B1 Pro, B1, B21 Pro, B21, B21S, D11, D110, B3S, etc.) via @mmote/niimbluelib
- * - Accurate protocol selection: B21 V1 (model 768, B21_V1 task, total byte count), B21S (model 777, D110 task)
+ * - Accurate protocol selection: B21 / B1 (model 775/4096, B1 task, setPageSize6b with exact 1 copy), B21S (model 777, D110 task)
  * - Label type support: WithGaps (1), Transparent Film (5), BlackMark (2), Continuous (3)
  * - Hardware gap positioning and calibration
  * - Generic ESC/POS / BLE Serial Thermal Printers as fallback
@@ -332,12 +332,12 @@ export const PRINTER_MODEL_PROFILES = {
   },
   b21: {
     id: 'b21',
-    label: 'Niimbot B21 / B21S (V1)',
-    desc: '203 DPI • 384 px • Protocol V1',
-    modelId: 768,
+    label: 'Niimbot B21 / B21S',
+    desc: '203 DPI • 384 px • Standar (B1 Protocol)',
+    modelId: 775,
     dpi: 203,
     printheadPixels: 384,
-    taskType: 'B21_V1',
+    taskType: 'B1',
     printDirection: 'top',
     defaultLabelWidthMm: 50,
     defaultLabelHeightMm: 30
@@ -609,7 +609,10 @@ export class WebBluetoothPrinter {
           }
         }
 
-        const taskType = nbClient.getPrintTaskType() || activeProfile.taskType || 'B21_V1';
+        let taskType = activeProfile.taskType || nbClient.getPrintTaskType() || 'B1';
+        if (taskType === 'B21_V1') {
+          taskType = 'B1';
+        }
         this.printTaskType = taskType;
         const meta = nbClient.getModelMetadata();
         this.printerModel = meta?.model || activeProfile.label || device.name;
@@ -827,7 +830,16 @@ export class WebBluetoothPrinter {
         });
 
         // 7. Initialize Niimbot print task
-        const taskType = this.niimbotClient.getPrintTaskType() || activeProfile.taskType || this.printTaskType || 'B21_V1';
+        // Critical: Never allow B21_V1 print task!
+        // As documented in niimbluelib line 2770 and NiimBlue official docs:
+        // B21_V1 sends setPageSize4b (missing quantity bytes), which causes B21 firmware
+        // to misparse subsequent packet bytes as copiesCount and print 5 duplicate copies!
+        // Modern 203 DPI B21 / B21_C2B printers require taskType 'B1', which sends setPageSize6b
+        // with exact quantity=1, guaranteeing a single print without runaway duplicates.
+        let taskType = activeProfile.taskType || this.niimbotClient.getPrintTaskType() || this.printTaskType || 'B1';
+        if (taskType === 'B21_V1') {
+          taskType = 'B1';
+        }
 
         const printTaskOptions = {
           totalPages: 1,
@@ -892,15 +904,17 @@ export class WebBluetoothPrinter {
           }
         }
 
+        const isB21Family = activeProfile.id === 'b21' ||
+          activeProfile.id === 'b21s' ||
+          (this.printerName && this.printerName.toUpperCase().includes('B21'));
+
         if (onProgress) onProgress('Menyelesaikan halaman cetak...');
         try {
           // For B21, B21S, D110, and B21L2_B, the printer hardware automatically advances and stops cleanly at the die-cut label gap after pageEnd.
           // Polling status or sending premature printEnd packets during motor feeding interrupts the transmissive gap sensor,
           // triggering re-printing / buffer replay loops or extra blank label feeds.
-          // Additionally, B21V1PrintTask.waitForFinished() uses waitUntilPrintFinishedByPrintEndPoll, which cancels its own
-          // timer and hangs, followed by a duplicate printEnd that causes double printing.
           // Therefore, B21, B21S, D110, and B21L2_B use a clean 1200ms stabilization delay without active polling or duplicate printEnd.
-          if (taskType === 'D110' || taskType === 'B21L2_B' || taskType === 'B21_V1') {
+          if (isB21Family || taskType === 'D110' || taskType === 'B21_L2B' || taskType === 'B21L2_B' || taskType === 'B21_V1') {
             await new Promise((resolve) => setTimeout(resolve, 1200));
           } else if (typeof task.waitForFinished === 'function') {
             await Promise.race([
@@ -924,11 +938,11 @@ export class WebBluetoothPrinter {
         }
 
         // Clean task termination & gap advancement
-        // - B1 requires protocol.printEnd() to commit buffer and feed to gap
-        // - B1 Pro (D110M_V4) sends printEnd via task.printEnd()
-        // - B21 / B21S (B21_V1, D110, B21L2_B) automatically complete feed on pageEnd;
+        // - Genuine B1 requires protocol.printEnd() to commit buffer and feed to gap
+        // - B1 Pro / B21 Pro (D110M_V4) sends printEnd via task.printEnd()
+        // - B21 / B21S (B21, B21S, D110, B21L2_B) automatically complete feed on pageEnd;
         //   sending an explicit printEnd causes firmware buffer replay or extra blank label ejection (double print).
-        if (taskType === 'B1') {
+        if (taskType === 'B1' && !isB21Family) {
           try {
             await this.niimbotClient.protocol.printEnd();
           } catch (_) {}

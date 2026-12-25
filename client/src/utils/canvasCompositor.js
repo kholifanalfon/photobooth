@@ -57,16 +57,38 @@ export const FRAME_CONFIGS = {
   }
 };
 
+export const PHOTO_FILTER_PRESETS = [
+  { id: 'original', label: 'Original', ctxFilter: 'none' },
+  { id: 'bw', label: 'B&W', ctxFilter: 'grayscale(100%) contrast(1.1)' },
+  { id: 'sepia', label: 'Vintage', ctxFilter: 'sepia(75%) contrast(1.05) brightness(1.02)' },
+  { id: 'warm', label: 'Warm', ctxFilter: 'sepia(25%) saturate(1.2) brightness(1.04)' },
+  { id: 'cool', label: 'Cool', ctxFilter: 'hue-rotate(15deg) saturate(0.95) brightness(1.02)' },
+  { id: 'vivid', label: 'Vivid', ctxFilter: 'saturate(1.35) contrast(1.12)' }
+];
+
+export function resolveFilterCss(filterPreset = 'original') {
+  const found = PHOTO_FILTER_PRESETS.find((p) => p.id === filterPreset);
+  return found ? found.ctxFilter : 'none';
+}
+
+function clamp(val, min, max) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return min;
+  return Math.min(Math.max(n, min), max);
+}
+
 /**
- * Calculates crop dimensions and offsets to center-crop an image while filling the target slot (cover mode).
+ * Calculates crop dimensions and offsets to center-crop an image while filling the target slot (cover mode),
+ * with optional normalized pan offsets (-1..1) and zoom (>= 1).
  *
  * @param {number} srcWidth - Source image width.
  * @param {number} srcHeight - Source image height.
  * @param {number} targetWidth - Destination slot width.
  * @param {number} targetHeight - Destination slot height.
+ * @param {{ offsetX?: number, offsetY?: number, zoom?: number }} [transform] - Optional pan/zoom transform.
  * @returns {{ cropX: number, cropY: number, cropW: number, cropH: number, scale: number }}
  */
-export function calculateCenterCrop(srcWidth, srcHeight, targetWidth, targetHeight) {
+export function calculateCenterCrop(srcWidth, srcHeight, targetWidth, targetHeight, transform = {}) {
   const sW = Number(srcWidth) || 0;
   const sH = Number(srcHeight) || 0;
   const tW = Number(targetWidth) || 0;
@@ -75,11 +97,17 @@ export function calculateCenterCrop(srcWidth, srcHeight, targetWidth, targetHeig
   if (sW <= 0 || sH <= 0 || tW <= 0 || tH <= 0) {
     return { cropX: 0, cropY: 0, cropW: tW, cropH: tH, scale: 1 };
   }
-  const scale = Math.max(tW / sW, tH / sH);
+  const baseScale = Math.max(tW / sW, tH / sH);
+  const zoom = clamp(transform?.zoom ?? 1, 1, 2.5);
+  const scale = baseScale * zoom;
   const cropW = tW / scale;
   const cropH = tH / scale;
-  const cropX = (sW - cropW) / 2;
-  const cropY = (sH - cropH) / 2;
+  const maxShiftX = Math.max(0, (sW - cropW) / 2);
+  const maxShiftY = Math.max(0, (sH - cropH) / 2);
+  const offsetX = clamp(transform?.offsetX ?? 0, -1, 1);
+  const offsetY = clamp(transform?.offsetY ?? 0, -1, 1);
+  const cropX = maxShiftX + offsetX * maxShiftX;
+  const cropY = maxShiftY + offsetY * maxShiftY;
   return { cropX, cropY, cropW, cropH, scale };
 }
 
@@ -184,8 +212,11 @@ export async function composePhotosToFrame(photos = [], options = {}) {
     eventTitle = 'PHOTOBOOTH MEMORY',
     dateText = new Date().toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' }),
     customCanvas = null,
-    customFrame = null
+    customFrame = null,
+    filterPreset = 'original',
+    slotTransforms = {}
   } = options;
+  const activeCssFilter = resolveFilterCss(filterPreset);
 
   const isCustomFrame = Boolean(
     customFrame &&
@@ -333,11 +364,13 @@ export async function composePhotosToFrame(photos = [], options = {}) {
         : await loadImage(photoSrc);
 
       // Center crop calculation ensuring photo fills exact slot width and height (cover mode)
+      const slotTransform = (slotTransforms && slotTransforms[i]) || {};
       const { cropX, cropY, cropW, cropH } = calculateCenterCrop(
         img.width,
         img.height,
         slotW,
-        slotH
+        slotH,
+        slotTransform
       );
 
       ctx.save();
@@ -346,7 +379,13 @@ export async function composePhotosToFrame(photos = [], options = {}) {
       drawRoundRect(ctx, slotX, slotY, slotW, slotH, radius);
       ctx.clip();
 
+      if ('filter' in ctx || activeCssFilter !== 'none') {
+        ctx.filter = activeCssFilter;
+      }
       ctx.drawImage(img, cropX, cropY, cropW, cropH, slotX, slotY, slotW, slotH);
+      if ('filter' in ctx || activeCssFilter !== 'none') {
+        ctx.filter = 'none';
+      }
       ctx.restore();
 
       // Draw custom border if configured (borderWidth > 0)
@@ -416,8 +455,11 @@ export async function renderPhotoToPaper(photoSource, options = {}) {
     paperSize = '4R',
     orientation = 'portrait',
     customCanvas = null,
-    customFrame = null
+    customFrame = null,
+    filterPreset = 'original',
+    slotTransforms = {}
   } = options;
+  const activeCssFilter = resolveFilterCss(filterPreset);
 
   const paperKey = customFrame?.paperSize || paperSize || '4R';
   const paperPreset = (PAPER_PRESETS && PAPER_PRESETS[paperKey]) || {
