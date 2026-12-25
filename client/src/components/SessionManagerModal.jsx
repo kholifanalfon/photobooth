@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { resolveApiUrl } from '../utils/apiConfig.js';
 import { bluetoothPrinter } from '../utils/bluetoothPrinter.js';
+import { printWithBrowserDialog } from '../utils/browserPrint.js';
 import PrintProgressModal from './PrintProgressModal.jsx';
 
 function formatFileSize(bytes) {
@@ -496,11 +497,30 @@ export default function SessionManagerModal({
 
       // 2. Browser print method
       if (printMethod === 'browser') {
-        if (typeof window !== 'undefined' && typeof window.print === 'function') {
-          window.print();
+        printProgressInfoRef.current = { currentSheet: 1, totalSheets: totalSheetsToPrint };
+        setPrintStatus(`Menyiapkan ${totalSheetsToPrint} lembar untuk dialog browser...`);
+
+        const printed = await printWithBrowserDialog(printJobs, {
+          isCancelled: () => printCancelRef.current,
+          onBeforeOpenDialog: () => {
+            setIsPrinting(false);
+          }
+        });
+
+        if (printCancelRef.current) {
+          throw new Error('Pencetakan dibatalkan oleh pengguna.');
         }
-        setPrintStatus('Jendela cetak peramban dibuka ✅');
-        setPrintStatusMap((prev) => ({ ...prev, [sessId]: 'success' }));
+
+        if (printed) {
+          setPrintStatus('Jendela cetak peramban dibuka ✅');
+          setPrintStatusMap((prev) => ({ ...prev, [sessId]: 'success' }));
+          showToast('✅ Jendela cetak peramban dibuka!');
+        } else {
+          setPrintStatus('Dialog cetak peramban tidak tersedia ❌');
+          setPrintStatusMap((prev) => ({ ...prev, [sessId]: 'error' }));
+          showToast('❌ Dialog cetak peramban tidak tersedia');
+        }
+
         setTimeout(() => {
           setPrintStatus(null);
           setPrintStatusMap((prev) => ({ ...prev, [sessId]: null }));

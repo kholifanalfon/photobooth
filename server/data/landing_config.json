@@ -15,11 +15,11 @@
   "printerName": "Niimbot 4R Photo Printer",
   "paperSize": "4R",
   "printCopies": 1,
-  "printMethod": "bluetooth",
+  "printMethod": "kiosk",
   "autoPrint": false,
-  "footerText": "Scan QR di hasil cetak untuk mengunduh fotomu • Free high-res download",
   "eventTitle": "The Wedding Celebration",
   "eventSubtitle": "Abadikan momen bahagia dan penuh cinta di hari istimewa ini.",
+  "footerText": "Scan QR di hasil cetak untuk mengunduh fotomu • Free high-res download",
   "adminExitCode": "9999",
   "isLive": false,
   "printerModelPreset": "b1_pro",
@@ -40,5 +40,8 @@
   "bluetoothSharpen": true,
   "countdownDuration": 3,
   "videoScale": "auto",
+  "aiModelName": "xinntao/Real-ESRGAN",
+  "aiEnhanceEnabled": true,
+  "huggingfaceApiKey": "",
   "bluetoothLabelType": 1
 }

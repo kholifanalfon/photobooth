@@ -12,6 +12,7 @@ import QrModal from './QrModal.jsx';
 import ResetConfirmModal from './ResetConfirmModal.jsx';
 import PrintProgressModal from './PrintProgressModal.jsx';
 import { bluetoothPrinter } from '../utils/bluetoothPrinter.js';
+import { printWithBrowserDialog } from '../utils/browserPrint.js';
 
 import { resolveApiUrl } from '../utils/apiConfig.js';
 export { resolveApiUrl };
@@ -347,6 +348,8 @@ export default function PreviewResult({
       if (activeIndices.length === 0 || isUploading) return;
     }
 
+    let resolvedPrintJobs = [];
+
     try {
       isPrintingRef.current = true;
       printCancelRef.current = false;
@@ -441,6 +444,7 @@ export default function PreviewResult({
         return;
       }
 
+      resolvedPrintJobs = printJobs;
       const totalSheetsToPrint = printJobs.reduce((sum, job) => sum + job.copies, 0);
 
       if (printMethod === 'bluetooth') {
@@ -526,11 +530,35 @@ export default function PreviewResult({
       }
 
       if (printMethod === 'browser') {
-        if (typeof window !== 'undefined' && typeof window.print === 'function') {
-          window.print();
+        printProgressInfoRef.current = { currentSheet: 1, totalSheets: totalSheetsToPrint };
+        setPrintStatus(`Menyiapkan ${totalSheetsToPrint} lembar untuk dialog browser...`);
+
+        const printed = await printWithBrowserDialog(printJobs, {
+          isCancelled: () => printCancelRef.current,
+          onBeforeOpenDialog: () => {
+            setIsPrinting(false);
+          }
+        });
+
+        if (printCancelRef.current) {
+          throw new Error('Pencetakan dibatalkan oleh pengguna.');
         }
+
         isPrintingRef.current = false;
         setIsPrinting(false);
+
+        if (printed) {
+          setPrintStatus('Jendela cetak peramban dibuka!');
+          if (printTimerRef.current) {
+            clearTimeout(printTimerRef.current);
+          }
+          printTimerRef.current = setTimeout(() => {
+            setPrintStatus(null);
+            printTimerRef.current = null;
+          }, 3000);
+        } else {
+          setPrintStatus(null);
+        }
         return;
       }
 
@@ -636,11 +664,17 @@ export default function PreviewResult({
           printTimerRef.current = null;
         }, 5000);
       } else {
-        // Fallback: trigger native browser window print dialog
+        // Fallback: trigger native browser window print dialog with resolved photo sheets
         setPrintStatus(null);
-        if (typeof window !== 'undefined' && typeof window.print === 'function') {
-          window.print();
-        }
+        const fallbackJobs = resolvedPrintJobs.length > 0
+          ? resolvedPrintJobs
+          : (compositeUrl ? [{ url: compositeUrl, copies: 1 }] : []);
+        await printWithBrowserDialog(fallbackJobs, {
+          isCancelled: () => printCancelRef.current,
+          onBeforeOpenDialog: () => {
+            setIsPrinting(false);
+          }
+        });
       }
     } finally {
       isPrintingRef.current = false;

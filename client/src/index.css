@@ -63,18 +63,71 @@ body {
   background: rgba(244, 63, 94, 0.5);
 }
 
+#photobooth-print-root {
+  display: none;
+}
+
 /* Print Styles for Landscape & Portrait Clean Printing */
 @media print {
   @page {
     margin: 0;
     size: auto;
   }
-  html, body, #root {
+  html, body {
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  #root {
     height: auto !important;
     max-height: none !important;
     overflow: visible !important;
     background: transparent !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+  body.photobooth-printing > *:not(#photobooth-print-root) {
+    display: none !important;
+  }
+  body.photobooth-printing #photobooth-print-root {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body.photobooth-printing .photobooth-print-sheet {
+    width: 100vw;
+    height: 99.6vh;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    box-sizing: border-box;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    page-break-after: always;
+    break-after: page;
+  }
+  body.photobooth-printing .photobooth-print-sheet:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+  body.photobooth-printing .photobooth-print-image {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    margin: 0;
+    padding: 0;
   }
 }
