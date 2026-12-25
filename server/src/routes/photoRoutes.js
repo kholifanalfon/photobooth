@@ -320,7 +320,7 @@ router.post('/qr-generate', async (req, res) => {
 // POST /api/photos/upload - Saves captured/composited photo into uploads/photos/
 router.post('/upload', async (req, res) => {
   try {
-    const { imageBase64, sessionId, poseIndex } = req.body;
+    const { imageBase64, sessionId, poseIndex, eventId, frameTemplate, photoCount } = req.body;
     if (!imageBase64) {
       return res.status(400).json({ error: 'imageBase64 required' });
     }
@@ -373,7 +373,10 @@ router.post('/upload', async (req, res) => {
         });
 
         if (!boothSession) {
-          const defaultEvent = await prisma.event.findFirst({
+          const requestedEvent = eventId
+            ? await prisma.event.findUnique({ where: { id: String(eventId) } })
+            : null;
+          const sessionEvent = requestedEvent || await prisma.event.findFirst({
             where: { isDefault: true, status: 'ACTIVE' }
           }) || await prisma.event.findFirst({
             where: { status: 'ACTIVE' }
@@ -382,9 +385,9 @@ router.post('/upload', async (req, res) => {
           boothSession = await prisma.boothSession.create({
             data: {
               id: validSessionId,
-              eventId: defaultEvent?.id || null,
-              frameTemplate: 'custom',
-              photoCount: 1,
+              eventId: sessionEvent?.id || null,
+              frameTemplate: String(frameTemplate || 'custom'),
+              photoCount: Number(photoCount) || 1,
               frameColor: '#FFFFFF',
               templateConfig: !isUuid ? { legacySessionId: sessionId } : null,
               storageUrl: sessionId,

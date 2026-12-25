@@ -222,17 +222,33 @@ function stripFrameFields(config = {}) {
   return next;
 }
 
+// Simple in-memory cache for frames config to avoid hitting remote DB on every request
+let framesConfigCache = { data: null, expiresAt: 0 };
+const FRAMES_CACHE_TTL_MS = 30_000;
+
+function invalidateFramesCache() {
+  framesConfigCache = { data: null, expiresAt: 0 };
+}
+
 async function ensureFramesConfig() {
+  if (framesConfigCache.data && Date.now() < framesConfigCache.expiresAt) {
+    return framesConfigCache.data;
+  }
+
   const stored = normalizeFramesStore(
     await readStoredConfig(FRAMES_CONFIG_KEY, framesConfigFile)
   );
-  if (stored) return stored;
+  if (stored) {
+    framesConfigCache = { data: stored, expiresAt: Date.now() + FRAMES_CACHE_TTL_MS };
+    return stored;
+  }
 
   const legacy = await readStoredConfig(LANDING_CONFIG_KEY, configFile);
   const migrated = extractFramesPayload(legacy || {});
   if (migrated) {
     await writeStoredConfig(FRAMES_CONFIG_KEY, framesConfigFile, migrated);
     await writeStoredConfig(LANDING_CONFIG_KEY, configFile, stripFrameFields(legacy));
+    framesConfigCache = { data: migrated, expiresAt: Date.now() + FRAMES_CACHE_TTL_MS };
     return migrated;
   }
 
@@ -241,6 +257,7 @@ async function ensureFramesConfig() {
     customFrame: cloneJson(defaultModern4RFrames[0])
   };
   await writeStoredConfig(FRAMES_CONFIG_KEY, framesConfigFile, defaults);
+  framesConfigCache = { data: defaults, expiresAt: Date.now() + FRAMES_CACHE_TTL_MS };
   return defaults;
 }
 
@@ -278,6 +295,7 @@ router.post("/frames", async (req, res) => {
     }
 
     await writeStoredConfig(FRAMES_CONFIG_KEY, framesConfigFile, frames);
+    invalidateFramesCache();
     return res.json({ success: true, ...frames });
   } catch (err) {
     return res.status(500).json({ error: "Gagal menyimpan konfigurasi frame" });

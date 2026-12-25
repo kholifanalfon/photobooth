@@ -22,6 +22,7 @@ export default function PreviewResult({
   layoutConfig = {},
   onResetSession,
   sessionId,
+  eventId,
   apiBaseUrl,
   initialCompositeUrl = null,
   printerConfig: propPrinterConfig = null
@@ -50,8 +51,8 @@ export default function PreviewResult({
   const [itemCopies, setItemCopies] = useState({});
   const [selectedFilter, setSelectedFilter] = useState('original');
   const [slotTransforms, setSlotTransforms] = useState({});
-  const [isCropEditorOpen, setIsCropEditorOpen] = useState(false);
-  const [activeCropSlot, setActiveCropSlot] = useState(0);
+  const [isCropEditorOpen, setIsCropEditorOpen] = useState(true);
+  const [activeCropSlot, setActiveCropSlot] = useState(null);
   const [photoOrder, setPhotoOrder] = useState(() => (Array.isArray(photos) ? photos.map((_, idx) => idx) : []));
 
   const printTimerRef = useRef(null);
@@ -207,6 +208,12 @@ export default function PreviewResult({
     async function autoSaveSession() {
       const activeSessionId = sessionId || `session_${Date.now()}`;
       const uploadEndpoint = resolveApiUrl('/api/photos/upload', apiBaseUrl);
+      // Used by the server when this upload creates the session row
+      const sessionMeta = {
+        eventId: eventId || null,
+        frameTemplate: layoutConfig?.id || 'custom',
+        photoCount: photos.length
+      };
 
       try {
         // 1. Upload composite full frame
@@ -216,6 +223,7 @@ export default function PreviewResult({
           body: JSON.stringify({
             imageBase64: compositeUrl,
             sessionId: activeSessionId,
+            ...sessionMeta,
             isComposite: true
           })
         });
@@ -240,6 +248,7 @@ export default function PreviewResult({
                 body: JSON.stringify({
                   imageBase64: typeof poseImg === 'string' ? poseImg : (poseImg.url || poseImg.dataUrl || ''),
                   sessionId: activeSessionId,
+                  ...sessionMeta,
                   poseIndex: i + 1,
                   isComposite: false
                 })
@@ -759,152 +768,461 @@ export default function PreviewResult({
   const isPrintDisabled = isPrinting || isUploading || !compositeUrl;
 
   return (
-    <div className="flex flex-col items-center justify-between h-full h-[100dvh] max-h-[100dvh] w-full bg-slate-50 text-slate-800 p-2.5 sm:p-4 md:p-6 select-none overflow-hidden">
-      {/* 0: Compact Header */}
-      <div className="text-center pt-0.5 pb-1 shrink-0 flex flex-col items-center">
-        <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 mb-0.5">Hasil Fotomu Siap! 🎉</h2>
-        <p className="text-slate-500 text-xs">
-          Cetak langsung atau scan QR code untuk menyimpan di ponsel.
-        </p>
-      </div>
-
-      {/* 1: Frame Preview (Full frame composite by default, switchable to raw poses 1:1 with Kelola Sesi) */}
-      <div className="h-[66vh] sm:h-[72vh] md:h-[75vh] w-full flex flex-col items-center justify-center my-auto shrink overflow-hidden">
-        <div className="flex-1 flex items-center justify-center w-full min-h-0 overflow-hidden">
-          {activeImageUrl ? (
-            <img
-              src={activeImageUrl}
-              alt={activePreviewItem?.label || "Hasil Fotomu Siap!"}
-              className="max-h-full w-auto max-w-[94vw] object-contain rounded-2xl shadow-xl border border-slate-200/80"
-            />
-          ) : uploadError ? (
-            <div className="flex flex-col items-center justify-center p-6 text-center animate-fade-in bg-rose-50/70 border border-rose-200 rounded-2xl max-w-sm">
-              <AlertCircle size={36} className="text-rose-600 mb-2" />
-              <div className="font-bold text-slate-800 text-sm sm:text-base">Gagal Merender Komposit</div>
-              <div className="text-slate-500 text-xs mt-1">
-                Gagal memproses foto ke dalam frame. Silakan coba lagi.
+    <div className="fixed inset-0 z-30 flex flex-col md:flex-row h-[100dvh] w-full bg-[#f4f4f5] text-slate-900 select-none overflow-hidden">
+      {/* Main Content: Fullscreen Studio (Left: Canvas Preview, Right: Docked Filters Sidebar) */}
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col md:flex-row overflow-hidden">
+        {/* LEFT PANE: Full-bleed Studio Canvas with subtle studio backdrop */}
+        <div
+          className="flex-1 min-w-0 min-h-0 flex flex-col items-center justify-between p-4 md:p-6 overflow-hidden relative"
+          style={{
+            backgroundImage: 'radial-gradient(rgba(15,23,42,0.08) 1px, transparent 1px)',
+            backgroundSize: '20px 20px'
+          }}
+        >
+          {/* Top Canvas Bar */}
+          <div className="w-full flex items-center justify-between gap-3 shrink-0 mb-2">
+            <div className="flex items-center gap-3">
+              <div>
+                <h2 className="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 leading-tight">
+                  Hasil Fotomu Siap
+                </h2>
+                <p className="text-slate-500 text-xs">
+                  Sesuaikan filter atau posisi foto sebelum cetak &amp; unduh.
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setUploadError(false);
-                  setCompositeUrl(null);
-                }}
-                className="mt-4 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95"
-              >
-                <RefreshCcw size={14} />
-                <span>Coba Lagi</span>
-              </button>
             </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center gap-2.5 p-4 text-center animate-fade-in">
-              <Loader2 size={32} className="text-rose-500 animate-spin" />
-              <div className="text-slate-400 text-xs sm:text-sm">
-                Merender komposit...
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200/80 text-[11px] font-semibold text-emerald-700 shadow-xs">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              Siap cetak
+            </span>
+          </div>
+
+          <div
+            className="flex-1 flex items-center justify-center w-full min-h-0 overflow-hidden py-2 touch-none cursor-grab active:cursor-grabbing"
+            title="Geser langsung untuk atur posisi, scroll/pinch untuk zoom slot aktif"
+            onPointerDown={(e) => {
+              if (!activeImageUrl || !Array.isArray(orderedPhotos) || orderedPhotos.length === 0) return;
+              const safeSlotIdx = Math.min(activeCropSlot, orderedPhotos.length - 1);
+              const currentTransform = slotTransforms[safeSlotIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
+              e.currentTarget.setPointerCapture?.(e.pointerId);
+              activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+              if (activePointersRef.current.size === 2) {
+                const pts = Array.from(activePointersRef.current.values());
+                pinchStartRef.current = {
+                  initialDist: getPointerDistance(pts[0], pts[1]),
+                  initialZoom: currentTransform.zoom || 1
+                };
+                dragStartRef.current = null;
+              } else if (activePointersRef.current.size === 1) {
+                dragStartRef.current = {
+                  x: e.clientX,
+                  y: e.clientY,
+                  offsetX: currentTransform.offsetX || 0,
+                  offsetY: currentTransform.offsetY || 0
+                };
+              }
+            }}
+            onPointerMove={(e) => {
+              if (!activePointersRef.current.has(e.pointerId) || !Array.isArray(orderedPhotos) || orderedPhotos.length === 0) return;
+              const safeSlotIdx = Math.min(activeCropSlot, orderedPhotos.length - 1);
+              const currentTransform = slotTransforms[safeSlotIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
+              activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+              if (activePointersRef.current.size >= 2 && pinchStartRef.current) {
+                const pts = Array.from(activePointersRef.current.values());
+                const currDist = getPointerDistance(pts[0], pts[1]);
+                const nextZoom = computePinchZoom(
+                  pinchStartRef.current.initialZoom,
+                  pinchStartRef.current.initialDist,
+                  currDist,
+                  1,
+                  2.5
+                );
+                setSlotTransforms((prev) => ({
+                  ...prev,
+                  [safeSlotIdx]: { ...currentTransform, zoom: nextZoom }
+                }));
+                setQrCodeDataUri(null);
+                return;
+              }
+
+              if (activePointersRef.current.size === 1 && dragStartRef.current) {
+                const rawDx = e.clientX - dragStartRef.current.x;
+                const rawDy = e.clientY - dragStartRef.current.y;
+                const { offsetX, offsetY } = computePanOffsets(
+                  dragStartRef.current.offsetX,
+                  dragStartRef.current.offsetY,
+                  rawDx,
+                  rawDy,
+                  140
+                );
+                setSlotTransforms((prev) => ({
+                  ...prev,
+                  [safeSlotIdx]: {
+                    ...currentTransform,
+                    zoom: (currentTransform.zoom || 1) <= 1 && (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4) ? 1.2 : (currentTransform.zoom || 1),
+                    offsetX,
+                    offsetY
+                  }
+                }));
+                setQrCodeDataUri(null);
+              }
+            }}
+            onPointerUp={(e) => {
+              activePointersRef.current.delete(e.pointerId);
+              if (activePointersRef.current.size < 2) pinchStartRef.current = null;
+              if (activePointersRef.current.size === 0) dragStartRef.current = null;
+            }}
+            onPointerCancel={(e) => {
+              activePointersRef.current.delete(e.pointerId);
+              if (activePointersRef.current.size < 2) pinchStartRef.current = null;
+              if (activePointersRef.current.size === 0) dragStartRef.current = null;
+            }}
+            onWheel={(e) => {
+              if (!activeImageUrl || !Array.isArray(orderedPhotos) || orderedPhotos.length === 0) return;
+              e.preventDefault();
+              const safeSlotIdx = Math.min(activeCropSlot, orderedPhotos.length - 1);
+              const currentTransform = slotTransforms[safeSlotIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
+              const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
+              setSlotTransforms((prev) => ({
+                ...prev,
+                [safeSlotIdx]: {
+                  ...currentTransform,
+                  zoom: clampCropValue(Number(((currentTransform.zoom || 1) + step).toFixed(3)), 1, 2.5)
+                }
+              }));
+              setQrCodeDataUri(null);
+            }}
+          >
+            {activeImageUrl ? (
+              <img
+                src={activeImageUrl}
+                alt={activePreviewItem?.label || "Hasil Fotomu Siap"}
+                draggable={false}
+                style={{
+                  filter:
+                    activePreviewItem?.type === 'pose'
+                      ? (PHOTO_FILTER_PRESETS.find((f) => f.id === selectedFilter)?.ctxFilter || 'none')
+                      : 'none'
+                }}
+                className="max-h-full w-auto max-w-full object-contain rounded-xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 bg-white transition-all duration-200 pointer-events-none select-none"
+              />
+            ) : uploadError ? (
+              <div className="flex flex-col items-center justify-center p-6 text-center animate-fade-in bg-rose-50/70 border border-rose-200 rounded-2xl max-w-sm">
+                <AlertCircle size={36} className="text-rose-600 mb-2" />
+                <div className="font-bold text-slate-800 text-sm sm:text-base">Gagal Merender Komposit</div>
+                <div className="text-slate-500 text-xs mt-1">
+                  Gagal memproses foto ke dalam frame. Silakan coba lagi.
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUploadError(false);
+                    setCompositeUrl(null);
+                  }}
+                  className="mt-4 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs flex items-center gap-1.5 cursor-pointer active:scale-95"
+                >
+                  <RefreshCcw size={14} />
+                  <span>Coba Lagi</span>
+                </button>
               </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-2.5 p-4 text-center animate-fade-in">
+                <Loader2 size={32} className="text-rose-500 animate-spin" />
+                <div className="text-slate-400 text-xs sm:text-sm">
+                  Merender komposit...
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Focus Crop Overlay when a slot is actively selected */}
+          {isCropEditorOpen && activeCropSlot !== null && Array.isArray(orderedPhotos) && orderedPhotos[activeCropSlot] && (() => {
+            const safeSlotIdx = Math.min(activeCropSlot, orderedPhotos.length - 1);
+            const currentTransform = slotTransforms[safeSlotIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
+            const slotMeta = layoutConfig?.customFrame?.slots?.[safeSlotIdx];
+            const slotW = Number(slotMeta?.width) > 0 ? Number(slotMeta.width) : 4;
+            const slotH = Number(slotMeta?.height) > 0 ? Number(slotMeta.height) : 3;
+            const activePhotoUrl = orderedPhotos[safeSlotIdx];
+            return (
+              <div className="absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-6 gap-3">
+                {/* Top Header */}
+                <div className="w-full max-w-lg flex items-center justify-between text-white">
+                  <span className="text-xs sm:text-sm font-bold">
+                    Focus Crop — Slot {safeSlotIdx + 1} / {orderedPhotos.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveCropSlot(null)}
+                    className="px-3 py-1 rounded-full bg-white text-slate-900 text-xs font-bold hover:bg-slate-100 transition cursor-pointer"
+                  >
+                    Selesai
+                  </button>
+                </div>
+
+                {/* Zoomed Slot Crop Canvas */}
+                <div
+                  style={{
+                    aspectRatio: `${slotW} / ${slotH}`,
+                    width: `min(86vw, calc((100dvh - 220px) * ${slotW} / ${slotH}))`,
+                    maxHeight: 'calc(100dvh - 220px)'
+                  }}
+                  className="relative rounded-2xl overflow-hidden ring-2 ring-white/40 shadow-2xl touch-none cursor-grab active:cursor-grabbing bg-black shrink-0"
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                    if (activePointersRef.current.size === 2) {
+                      const pts = Array.from(activePointersRef.current.values());
+                      pinchStartRef.current = {
+                        initialDist: getPointerDistance(pts[0], pts[1]),
+                        initialZoom: currentTransform.zoom || 1
+                      };
+                      dragStartRef.current = null;
+                    } else if (activePointersRef.current.size === 1) {
+                      dragStartRef.current = {
+                        x: e.clientX,
+                        y: e.clientY,
+                        offsetX: currentTransform.offsetX || 0,
+                        offsetY: currentTransform.offsetY || 0
+                      };
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    if (!activePointersRef.current.has(e.pointerId)) return;
+                    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                    if (activePointersRef.current.size >= 2 && pinchStartRef.current) {
+                      const pts = Array.from(activePointersRef.current.values());
+                      const currDist = getPointerDistance(pts[0], pts[1]);
+                      const nextZoom = computePinchZoom(
+                        pinchStartRef.current.initialZoom,
+                        pinchStartRef.current.initialDist,
+                        currDist,
+                        1,
+                        2.5
+                      );
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: { ...currentTransform, zoom: nextZoom }
+                      }));
+                      setQrCodeDataUri(null);
+                      return;
+                    }
+                    if (activePointersRef.current.size === 1 && dragStartRef.current) {
+                      const rawDx = e.clientX - dragStartRef.current.x;
+                      const rawDy = e.clientY - dragStartRef.current.y;
+                      const { offsetX, offsetY } = computePanOffsets(
+                        dragStartRef.current.offsetX,
+                        dragStartRef.current.offsetY,
+                        rawDx,
+                        rawDy,
+                        140
+                      );
+                      setSlotTransforms((prev) => ({
+                        ...prev,
+                        [safeSlotIdx]: {
+                          ...currentTransform,
+                          zoom: (currentTransform.zoom || 1) <= 1 && (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4) ? 1.2 : (currentTransform.zoom || 1),
+                          offsetX,
+                          offsetY
+                        }
+                      }));
+                      setQrCodeDataUri(null);
+                    }
+                  }}
+                  onPointerUp={(e) => {
+                    activePointersRef.current.delete(e.pointerId);
+                    if (activePointersRef.current.size < 2) pinchStartRef.current = null;
+                    if (activePointersRef.current.size === 0) dragStartRef.current = null;
+                  }}
+                  onWheel={(e) => {
+                    e.preventDefault();
+                    const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
+                    setSlotTransforms((prev) => ({
+                      ...prev,
+                      [safeSlotIdx]: {
+                        ...currentTransform,
+                        zoom: clampCropValue(Number(((currentTransform.zoom || 1) + step).toFixed(3)), 1, 2.5)
+                      }
+                    }));
+                    setQrCodeDataUri(null);
+                  }}
+                >
+                  <img
+                    src={activePhotoUrl}
+                    alt={`Focus Crop Slot ${safeSlotIdx + 1}`}
+                    draggable={false}
+                    className="w-full h-full object-cover pointer-events-none select-none"
+                    style={{
+                      filter: PHOTO_FILTER_PRESETS.find((f) => f.id === selectedFilter)?.ctxFilter || 'none',
+                      transformOrigin: 'center center',
+                      transform: `scale(${currentTransform.zoom || 1}) translate(${-(currentTransform.offsetX || 0) * (((currentTransform.zoom || 1) - 1) / (2 * (currentTransform.zoom || 1))) * 100}%, ${-(currentTransform.offsetY || 0) * (((currentTransform.zoom || 1) - 1) / (2 * (currentTransform.zoom || 1))) * 100}%)`
+                    }}
+                  />
+                  {/* Rule of thirds grid */}
+                  <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3">
+                    <div className="border-r border-b border-white/25" />
+                    <div className="border-r border-b border-white/25" />
+                    <div className="border-b border-white/25" />
+                    <div className="border-r border-b border-white/25" />
+                    <div className="border-r border-b border-white/25" />
+                    <div className="border-b border-white/25" />
+                    <div className="border-r border-white/25" />
+                    <div className="border-r border-white/25" />
+                    <div />
+                  </div>
+                </div>
+
+                {/* Bottom Controls: Zoom + Prev/Next + Reset */}
+                <div className="w-full max-w-lg flex flex-col gap-2">
+                  <div className="flex items-center gap-2 bg-white/10 backdrop-blur-md rounded-full px-4 py-2 text-xs text-white">
+                    <span className="font-semibold text-white/80 shrink-0">Zoom</span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="2.5"
+                      step="0.05"
+                      value={currentTransform.zoom || 1}
+                      onChange={(e) => {
+                        setSlotTransforms((prev) => ({
+                          ...prev,
+                          [safeSlotIdx]: { ...currentTransform, zoom: Number(e.target.value) }
+                        }));
+                        setQrCodeDataUri(null);
+                      }}
+                      className="flex-1 accent-rose-500 cursor-pointer"
+                    />
+                    <span className="font-mono w-9 text-right">{(currentTransform.zoom || 1).toFixed(1)}x</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSlotTransforms((prev) => {
+                          const next = { ...prev };
+                          delete next[safeSlotIdx];
+                          return next;
+                        });
+                        setQrCodeDataUri(null);
+                      }}
+                      className="text-amber-300 hover:text-amber-200 font-bold pl-1 cursor-pointer"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                  {orderedPhotos.length > 1 && (
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        disabled={safeSlotIdx === 0}
+                        onClick={() => setActiveCropSlot(safeSlotIdx - 1)}
+                        className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-30 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        ← Slot Sebelumnya
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safeSlotIdx >= orderedPhotos.length - 1}
+                        onClick={() => setActiveCropSlot(safeSlotIdx + 1)}
+                        className="px-3.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-30 text-white text-xs font-semibold cursor-pointer disabled:cursor-not-allowed"
+                      >
+                        Slot Berikutnya →
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Pose switcher segmented control */}
+          {previewItems.length > 1 && (
+            <div className="inline-flex items-center justify-center gap-1 mt-2 p-1 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-sm overflow-x-auto max-w-full shrink-0">
+              {previewItems.map((item, idx) => {
+                const isSelected = (activePreviewPoseIndex === idx) || (!previewItems[activePreviewPoseIndex] && idx === 0);
+                return (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setActivePreviewPoseIndex(idx)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
+                      isSelected
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    }`}
+                  >
+                    {item.type === 'composite' ? <Layers size={13} /> : <ImageIcon size={13} />}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
 
-        {/* Pose switcher tabs if session has multiple items (matching Kelola Sesi 1:1) */}
-        {previewItems.length > 1 && (
-          <div className="flex items-center justify-center gap-1.5 mt-2 overflow-x-auto max-w-full px-2 py-1 shrink-0">
-            {previewItems.map((item, idx) => {
-              const isSelected = (activePreviewPoseIndex === idx) || (!previewItems[activePreviewPoseIndex] && idx === 0);
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActivePreviewPoseIndex(idx)}
-                  className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'bg-rose-500 text-white shadow-xs'
-                      : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
-                  }`}
-                >
-                  {item.type === 'composite' ? <Layers size={13} /> : <ImageIcon size={13} />}
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* RIGHT DOCKED SIDEBAR: Scrollable Filters + Fixed Bottom Actions */}
+        <div className="w-full md:w-[240px] shrink-0 bg-white border-t md:border-t-0 md:border-l border-slate-200/90 flex flex-col md:h-full overflow-hidden shadow-[0_-4px_20px_rgba(15,23,42,0.04)] md:shadow-none">
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3">
+          {Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
+            const thumbSrc = orderedPhotos[0];
+            const hasCustomEdits = Object.keys(slotTransforms).length > 0 || photoOrder.some((v, i) => v !== i);
+            return (
+              <div className="w-full shrink-0">
+                <div className="flex items-center gap-1.5 mb-3">
+                  <Sparkles size={15} className="text-rose-500" />
+                  <h3 className="text-sm font-extrabold text-slate-800">Filters</h3>
+                </div>
 
-        {/* Redesigned Studio Filter Swatches & Crop Toolbar */}
-        {Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
-          const thumbSrc = orderedPhotos[0];
-          const hasCustomEdits = Object.keys(slotTransforms).length > 0 || photoOrder.some((v, i) => v !== i);
-          return (
-            <div className="mt-2 w-full max-w-xl bg-white/95 border border-slate-200/90 rounded-2xl px-2.5 py-2 shadow-xs flex items-center justify-between gap-2 shrink-0">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1 min-w-0">
-                {PHOTO_FILTER_PRESETS.map((preset) => {
-                  const isActive = selectedFilter === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedFilter(preset.id);
-                        setQrCodeDataUri(null);
-                      }}
-                      className={`group flex flex-col items-center gap-1 px-1.5 py-1 rounded-xl transition-all shrink-0 cursor-pointer ${
-                        isActive
-                          ? 'bg-slate-900 text-white shadow-xs'
-                          : 'bg-slate-50 hover:bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <div className={`w-8 h-8 rounded-lg overflow-hidden border ${
-                        isActive ? 'border-rose-400 ring-1 ring-rose-400' : 'border-slate-200'
-                      }`}>
-                        {thumbSrc ? (
-                          <img
-                            src={thumbSrc}
-                            alt={preset.label}
-                            className="w-full h-full object-cover"
-                            style={{ filter: preset.ctxFilter }}
-                          />
-                        ) : (
-                          <div className="w-full h-full bg-slate-200" />
-                        )}
-                      </div>
-                      <span className="text-[10px] font-bold leading-none whitespace-nowrap">
-                        {preset.label}
-                      </span>
-                    </button>
-                  );
-                })}
+                {/* Filter Swatches Grid: always 2 columns */}
+                <div className="grid grid-cols-2 gap-2">
+                  {PHOTO_FILTER_PRESETS.map((preset) => {
+                    const isActive = selectedFilter === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedFilter(preset.id);
+                          setQrCodeDataUri(null);
+                        }}
+                        className="group flex flex-col items-center gap-1.5 cursor-pointer"
+                      >
+                        <div className={`w-full aspect-square rounded-xl overflow-hidden transition-all ${
+                          isActive
+                            ? 'ring-2 ring-rose-500 ring-offset-2 shadow-sm'
+                            : 'border border-slate-200 group-hover:border-slate-300'
+                        }`}>
+                          {thumbSrc ? (
+                            <img
+                              src={thumbSrc}
+                              alt={preset.label}
+                              className="w-full h-full object-cover"
+                              style={{ filter: preset.ctxFilter }}
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-slate-200" />
+                          )}
+                        </div>
+                        <span className={`text-[11px] leading-none whitespace-nowrap ${
+                          isActive ? 'font-extrabold text-rose-600' : 'font-semibold text-slate-600'
+                        }`}>
+                          {preset.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
+            );
+          })()}
 
-              <div className="h-10 w-px bg-slate-200 shrink-0" />
-
-              <button
-                type="button"
-                onClick={() => setIsCropEditorOpen((prev) => !prev)}
-                className={`relative flex flex-col items-center justify-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all shrink-0 cursor-pointer border ${
-                  isCropEditorOpen
-                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
-                    : 'bg-rose-50/80 hover:bg-rose-100 text-rose-700 border-rose-200'
-                }`}
-              >
-                <Move size={15} />
-                <span className="leading-none whitespace-nowrap">Geser & Crop</span>
-                {hasCustomEdits && !isCropEditorOpen && (
-                  <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
-                )}
-              </button>
-            </div>
-          );
-        })()}
-
-        {/* Inline Per-Slot Pan, Zoom & Reorder Editor */}
+        {/* Inline Per-Slot Pan, Zoom & Reorder Editor (Flat studio section, no nested card) */}
         {isCropEditorOpen && Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
-          const safeSlotIdx = Math.min(activeCropSlot, orderedPhotos.length - 1);
+          const hasActiveSlot = activeCropSlot !== null && activeCropSlot >= 0 && activeCropSlot < orderedPhotos.length;
+          const safeSlotIdx = hasActiveSlot ? activeCropSlot : 0;
           const currentTransform = slotTransforms[safeSlotIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
           const activePhotoUrl = orderedPhotos[safeSlotIdx];
           return (
-            <div className="mt-1.5 w-full max-w-md bg-white border border-slate-200 rounded-2xl p-2.5 shadow-sm shrink-0">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <div className="flex items-center gap-1 overflow-x-auto">
+            <div className="pt-4 mt-2 w-full border-t border-slate-200/80 shrink-0 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {orderedPhotos.map((_, sIdx) => (
                     <button
                       key={sIdx}
@@ -923,10 +1241,10 @@ export default function PreviewResult({
                           swapPhotoSlots(fromIdx, sIdx);
                         }
                       }}
-                      onClick={() => setActiveCropSlot(sIdx)}
-                      className={`px-2 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer ${
-                        safeSlotIdx === sIdx
-                          ? 'bg-rose-500 text-white'
+                      onClick={() => setActiveCropSlot((prev) => (prev === sIdx ? null : sIdx))}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
+                        activeCropSlot === sIdx
+                          ? 'bg-slate-900 text-white shadow-xs'
                           : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                       }`}
                     >
@@ -939,19 +1257,19 @@ export default function PreviewResult({
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        disabled={safeSlotIdx === 0}
-                        onClick={() => swapPhotoSlots(safeSlotIdx, safeSlotIdx - 1)}
+                        disabled={!hasActiveSlot || safeSlotIdx === 0}
+                        onClick={() => hasActiveSlot && swapPhotoSlots(safeSlotIdx, safeSlotIdx - 1)}
                         title="Geser posisi foto ke slot sebelumnya"
-                        className="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[11px] font-bold text-slate-700 cursor-pointer disabled:cursor-not-allowed"
+                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[11px] font-semibold text-slate-700 whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
                       >
                         ← Geser
                       </button>
                       <button
                         type="button"
-                        disabled={safeSlotIdx >= orderedPhotos.length - 1}
-                        onClick={() => swapPhotoSlots(safeSlotIdx, safeSlotIdx + 1)}
+                        disabled={!hasActiveSlot || safeSlotIdx >= orderedPhotos.length - 1}
+                        onClick={() => hasActiveSlot && swapPhotoSlots(safeSlotIdx, safeSlotIdx + 1)}
                         title="Geser posisi foto ke slot berikutnya"
-                        className="px-1.5 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[11px] font-bold text-slate-700 flex items-center gap-0.5 cursor-pointer disabled:cursor-not-allowed"
+                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-[11px] font-semibold text-slate-700 whitespace-nowrap flex items-center gap-1 cursor-pointer disabled:cursor-not-allowed"
                       >
                         <ArrowLeftRight size={10} />
                         <span>Geser →</span>
@@ -975,11 +1293,11 @@ export default function PreviewResult({
                   </button>
                 </div>
               </div>
-              <div className="flex items-center gap-3">
+              <div className="flex flex-col gap-2.5">
                 <div
                   tabIndex={0}
                   aria-label={`Area crop Foto ${safeSlotIdx + 1}`}
-                  className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-slate-100 border border-slate-300 shrink-0 touch-none cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 border border-slate-300 shrink-0 touch-none cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-rose-500"
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1186,64 +1504,67 @@ export default function PreviewResult({
             </div>
           );
         })()}
-      </div>
+          </div>
 
-      {/* 2: printStatus Message */}
-      {printStatus && (
-        <div className={`mt-1 flex items-center gap-1.5 font-semibold text-xs px-3 py-1 rounded-lg border animate-fade-in text-center shrink-0 ${
-          printStatus.toLowerCase().includes('error') || printStatus.toLowerCase().includes('gagal')
-            ? 'text-rose-700 bg-rose-50 border-rose-200'
-            : printStatus.includes('...') || printStatus.toLowerCase().includes('proses') || printStatus.toLowerCase().includes('mengirim')
-            ? 'text-purple-700 bg-purple-50 border-purple-200'
-            : 'text-emerald-700 bg-emerald-50 border-emerald-200'
-        }`}>
-          {printStatus.toLowerCase().includes('error') || printStatus.toLowerCase().includes('gagal') ? (
-            <AlertCircle size={14} className="shrink-0 text-rose-600" />
-          ) : printStatus.includes('...') || printStatus.toLowerCase().includes('proses') || printStatus.toLowerCase().includes('mengirim') ? (
-            <Loader2 size={14} className="shrink-0 animate-spin text-purple-600" />
-          ) : (
-            <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
-          )}
-          <span>{printStatus}</span>
+          {/* FIXED BOTTOM ACTION FOOTER inside Right Column */}
+          <div className="shrink-0 p-4 border-t border-slate-200/90 bg-white space-y-2.5">
+            {printStatus && (
+              <div className={`flex items-center justify-center gap-1.5 font-semibold text-xs px-3 py-1.5 rounded-xl border animate-fade-in text-center ${
+                printStatus.toLowerCase().includes('error') || printStatus.toLowerCase().includes('gagal')
+                  ? 'text-rose-700 bg-rose-50 border-rose-200'
+                  : printStatus.includes('...') || printStatus.toLowerCase().includes('proses') || printStatus.toLowerCase().includes('mengirim')
+                  ? 'text-purple-700 bg-purple-50 border-purple-200'
+                  : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+              }`}>
+                {printStatus.toLowerCase().includes('error') || printStatus.toLowerCase().includes('gagal') ? (
+                  <AlertCircle size={14} className="shrink-0 text-rose-600" />
+                ) : printStatus.includes('...') || printStatus.toLowerCase().includes('proses') || printStatus.toLowerCase().includes('mengirim') ? (
+                  <Loader2 size={14} className="shrink-0 animate-spin text-purple-600" />
+                ) : (
+                  <CheckCircle2 size={14} className="shrink-0 text-emerald-600" />
+                )}
+                <span>{printStatus}</span>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2">
+              <button
+                onClick={handlePrintButtonClick}
+                disabled={isPrintDisabled}
+                type="button"
+                className="whitespace-nowrap py-2.5 px-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98"
+              >
+                {isPrinting ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : isUploading ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Printer size={14} />
+                )}
+                <span>{isPrinting ? 'Mencetak...' : isUploading ? 'Menyimpan...' : 'Print Foto'}</span>
+              </button>
+
+              <button
+                onClick={handleDownloadQr}
+                disabled={isPrintDisabled}
+                type="button"
+                className="whitespace-nowrap py-2.5 px-3 bg-rose-600 hover:bg-rose-700 disabled:bg-rose-300 text-white font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98"
+              >
+                {isUploading && !qrCodeDataUri ? <Loader2 size={14} className="animate-spin" /> : <QrCode size={14} />}
+                <span>Download (QR)</span>
+              </button>
+            </div>
+
+            <button
+              onClick={() => setIsResetOpen(true)}
+              type="button"
+              className="w-full whitespace-nowrap py-2.5 px-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold rounded-xl border border-slate-200 flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors cursor-pointer active:scale-98"
+            >
+              <RefreshCcw size={14} className="text-slate-500 shrink-0" />
+              <span>Mulai Sesi Baru</span>
+            </button>
+          </div>
         </div>
-      )}
-
-      {/* 3: Action Buttons */}
-      <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-1 sm:mt-2 w-full max-w-xl shrink-0">
-        <button
-          onClick={handlePrintButtonClick}
-          disabled={isPrintDisabled}
-          type="button"
-          className="flex-1 sm:flex-none min-w-[130px] whitespace-nowrap py-2 sm:py-2.5 px-3 sm:px-4 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1 text-xs sm:text-sm transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98"
-        >
-          {isPrinting ? (
-            <Loader2 size={14} className="animate-spin" />
-          ) : isUploading ? (
-            <Loader2 size={14} className="animate-spin" />
-          ) : (
-            <Printer size={14} />
-          )}
-          <span>{isPrinting ? 'Mencetak...' : isUploading ? 'Menyimpan...' : 'Print Foto'}</span>
-        </button>
-
-        <button
-          onClick={handleDownloadQr}
-          disabled={isPrintDisabled}
-          type="button"
-          className="flex-1 sm:flex-none min-w-[130px] whitespace-nowrap py-2 sm:py-2.5 px-3 sm:px-4 bg-rose-600 hover:bg-rose-700 disabled:bg-rose-300 text-white font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1 text-xs sm:text-sm transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98"
-        >
-          {isUploading && !qrCodeDataUri ? <Loader2 size={14} className="animate-spin" /> : <QrCode size={14} />}
-          <span>Download (QR)</span>
-        </button>
-
-        <button
-          onClick={() => setIsResetOpen(true)}
-          type="button"
-          className="w-full sm:auto min-w-[130px] whitespace-nowrap py-2 sm:py-2.5 px-3 sm:px-4 bg-white hover:bg-slate-50 text-slate-700 font-semibold rounded-xl border border-slate-200 shadow-xs flex items-center justify-center gap-1 text-xs sm:text-sm transition-colors cursor-pointer active:scale-98"
-        >
-          <RefreshCcw size={14} className="text-slate-500 shrink-0" />
-          <span>Mulai Sesi Baru</span>
-        </button>
       </div>
 
       {/* 4: QrModal */}

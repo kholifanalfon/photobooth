@@ -1,62 +1,73 @@
-# syntax = docker/dockerfile:1
+# Multi-stage Dockerfile for Photobooth Application (matching undangan-digital pattern)
+# Stage 1: Build frontend (client/dist) with Bun
+FROM oven/bun:1-alpine AS client-builder
 
-ARG NODE_VERSION=20-bookworm-slim
-FROM node:${NODE_VERSION} AS base
+WORKDIR /app/client
 
-LABEL fly_launch_runtime="Node.js"
+COPY client/package.json ./
+RUN bun install
 
-WORKDIR /app
+COPY client ./
 
-# Install runtime dependencies required by Prisma engine & OpenSSL
-RUN apt-get update -qq && \
-    apt-get install -y --no-install-recommends openssl ca-certificates && \
-    rm -rf /var/lib/apt/lists/*
-
-ENV NODE_ENV="production"
-ENV PORT=3000
+ENV NODE_ENV=production
+ENV VITE_API_BASE_URL=""
+RUN bun run build
 
 
-# Build Stage
-FROM base AS build
+# Stage 2: Install server dependencies and generate Prisma client
+FROM oven/bun:1-alpine AS server-builder
 
-# Install build dependencies
-RUN apt-get update -qq && \
-    apt-get install -y --no-install-recommends build-essential python-is-python3 pkg-config && \
-    rm -rf /var/lib/apt/lists/*
+WORKDIR /app/server
 
-# Copy only server package files and Prisma schema
-COPY server/package*.json ./
+# Install openssl required by Prisma engine on Alpine
+RUN apk add --no-cache openssl
+
+COPY server/package.json ./
 COPY server/prisma ./prisma/
 
-# Install server dependencies
-RUN npm ci --include=dev
+RUN bun install --production
 
-# Generate Prisma Client
-RUN npx prisma generate
-
-# Copy server application source code
-COPY server/ ./
-
-# Prune development dependencies to keep final image small
-RUN npm prune --omit=dev
+# Generate Prisma Client (requires prisma CLI which is in devDependencies)
+RUN bunx prisma generate
 
 
-# Final Stage
-FROM base
+# Stage 3: Production runner
+FROM oven/bun:1-alpine AS runner
 
 WORKDIR /app
 
-# Copy application and node_modules from build stage
-COPY --from=build /app /app
+# Install openssl required by Prisma engine on Alpine
+RUN apk add --no-cache openssl
 
-# Copy docker-entrypoint script if needed and set execution rights
-RUN chmod +x ./docker-entrypoint.sh 2>/dev/null || true
+ENV NODE_ENV=production
+ENV PORT=5025
+ENV SERVE_STATIC=true
 
-# Ensure required runtime folders exist
-RUN mkdir -p /app/uploads /app/data
+# Copy server dependencies (with generated Prisma client) first so layer stays cached
+COPY --chown=bun:bun --from=server-builder /app/server/node_modules ./server/node_modules
+COPY --chown=bun:bun server/package.json ./server/package.json
+COPY --chown=bun:bun server/prisma ./server/prisma
+COPY --chown=bun:bun server/docker-entrypoint.sh ./docker-entrypoint.sh
 
-EXPOSE 3000
+# Copy static frame assets
+COPY --chown=bun:bun client/public/frames ./client/public/frames
 
-# Start server using docker-entrypoint (for automatic Prisma schema sync if DATABASE_URL is set)
-ENTRYPOINT ["./docker-entrypoint.sh"]
-CMD [ "npm", "run", "start" ]
+# Copy frequently changed code and built frontend last
+COPY --chown=bun:bun server/src ./server/src
+COPY --chown=bun:bun --from=client-builder /app/client/dist ./client/dist
+
+# Ensure entrypoint executable and runtime directories exist with bun ownership
+# (Avoid `chown -R /app` which duplicates node_modules into a huge extra layer)
+RUN chmod +x /app/docker-entrypoint.sh && \
+    mkdir -p /app/server/uploads /app/server/data && \
+    chown bun:bun /app /app/server /app/server/uploads /app/server/data
+
+USER bun
+
+EXPOSE 5025
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://localhost:${PORT:-5025}/health || exit 1
+
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["bun", "server/src/index.js"]

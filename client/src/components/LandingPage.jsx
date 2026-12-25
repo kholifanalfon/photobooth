@@ -189,67 +189,12 @@ export default function LandingPage({
   const prevVideoUrlRef = useRef(null);
   const isLaunchingRef = useRef(false);
 
-  // Sync fresh config directly from server on mount (no stale cache)
-  useEffect(() => {
-    let isMounted = true;
-    if (typeof window !== 'undefined' && typeof fetch === 'function') {
-      fetch(`/api/config/landing?_t=${Date.now()}`, {
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
-        }
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (isMounted && data && data.config) {
-            let nextConfig = null;
-            setConfig((prev) => {
-              nextConfig = {
-                ...prev,
-                ...data.config,
-                coupleNames: data.config.coupleNames || prev.coupleNames || 'Kevin & Sheila',
-                eventDate: data.config.eventDate || prev.eventDate || 'Saturday, 17 October 2026',
-                videoDisplayMode: data.config.videoDisplayMode || prev.videoDisplayMode || 'background',
-                customFrames:
-                  Array.isArray(data.config.customFrames) && data.config.customFrames.length > 0
-                    ? data.config.customFrames
-                    : prev.customFrames,
-                customFrame: data.config.customFrame || prev.customFrame
-              };
-              return nextConfig;
-            });
-            if (nextConfig) {
-              lastInitialConfigRef.current = JSON.stringify(nextConfig);
-              if (typeof window !== 'undefined' && window.localStorage) {
-                try {
-                  window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(nextConfig));
-                } catch (_) {}
-              }
-              if (typeof onConfigChange === 'function') {
-                onConfigChange(nextConfig);
-              }
-            }
-          }
-        })
-        .catch((err) => console.warn('Failed to load landing config from server:', err));
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, []);
-
   // Frame data lives in its own config store, separate from the landing config
+  // (Landing config itself is already fetched once by App.jsx and passed via initialConfig)
   useEffect(() => {
     let isMounted = true;
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
-      fetch(`/api/config/frames?_t=${Date.now()}`, {
-        cache: 'no-store',
-        headers: {
-          'Cache-Control': 'no-cache, no-store, must-revalidate',
-          'Pragma': 'no-cache'
-        }
-      })
+      fetch('/api/config/frames')
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (!isMounted || !data) return;

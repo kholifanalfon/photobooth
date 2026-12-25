@@ -1,8 +1,10 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Camera, Loader2, RotateCcw, Check, RefreshCw, X, FlipHorizontal, Timer, Zap, ZapOff, Maximize, Minimize } from 'lucide-react';
+import { Camera, Loader2, RotateCcw, Check, RefreshCw, X, FlipHorizontal, Timer, Zap, ZapOff, Maximize, Minimize, Image as ImageIcon } from 'lucide-react';
+import FrameMiniPreviewModal from './FrameMiniPreviewModal.jsx';
 import { audioFx } from '../utils/audioEffects.js';
 import { FRAME_CONFIGS, calculateCenterCrop, loadImage } from '../utils/canvasCompositor.js';
+import { resolveSlotsPhotoMapping } from '../constants/framePresets.js';
 import {
   clampCropValue,
   getPointerDistance,
@@ -33,16 +35,29 @@ export default function CameraSession({
   const [isMirrored, setIsMirrored] = useState(false);
   const [selectedTimer, setSelectedTimer] = useState(3);
   const [videoDevices, setVideoDevices] = useState([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState('');
+  const CAMERA_STORAGE_KEY = 'photobooth:selectedCameraDeviceId';
+  const [selectedDeviceId, setSelectedDeviceId] = useState(() => {
+    try {
+      return typeof window !== 'undefined' ? (window.localStorage.getItem(CAMERA_STORAGE_KEY) || '') : '';
+    } catch {
+      return '';
+    }
+  });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isFlashSupported, setIsFlashSupported] = useState(false);
   const [isFlashEnabled, setIsFlashEnabled] = useState(false);
   const [reviewCrop, setReviewCrop] = useState({ offsetX: 0, offsetY: 0, zoom: 1 });
+  const [isMiniPreviewOpen, setIsMiniPreviewOpen] = useState(false);
+  const [isCameraPickerOpen, setIsCameraPickerOpen] = useState(false);
   const reviewDragRef = useRef(null);
   const reviewPointersRef = useRef(new Map());
   const reviewPinchRef = useRef(null);
 
+  const customFrameSlots = layoutConfig?.customFrame?.slots;
   const totalPhotos =
+    (Array.isArray(customFrameSlots) && customFrameSlots.length > 0
+      ? resolveSlotsPhotoMapping(customFrameSlots).uniquePhotoCount
+      : null) ||
     layoutConfig?.photoCount ||
     (layoutConfig?.layoutType && FRAME_CONFIGS[layoutConfig.layoutType]?.photoCount) ||
     3;
@@ -67,6 +82,10 @@ export default function CameraSession({
         if (mounted) {
           const vDevs = devices.filter((d) => d.kind === 'videoinput');
           setVideoDevices(vDevs);
+          setSelectedDeviceId((prev) => {
+            if (prev && vDevs.some((d) => d.deviceId === prev)) return prev;
+            return vDevs[0]?.deviceId || '';
+          });
         }
       } catch (e) {}
     }
@@ -433,6 +452,24 @@ export default function CameraSession({
     }
   };
 
+  const handleRetakeLastPose = () => {
+    if (capturedPhotosRef.current.length === 0) return;
+    const nextPhotos = capturedPhotosRef.current.slice(0, -1);
+    capturedPhotosRef.current = nextPhotos;
+    setCapturedPhotos(nextPhotos);
+    setPoseReviewPhoto(null);
+    setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
+    setCurrentPose(nextPhotos.length);
+  };
+
+  const handleResetAllPhotos = () => {
+    capturedPhotosRef.current = [];
+    setCapturedPhotos([]);
+    setPoseReviewPhoto(null);
+    setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
+    setCurrentPose(0);
+  };
+
   const triggerCaptureSequence = () => {
     if (countdown !== null || poseReviewPhoto) return;
 
@@ -482,79 +519,20 @@ export default function CameraSession({
 
 
   return (
-    <div className="relative flex flex-col items-center justify-between h-full h-[100dvh] max-h-[100dvh] w-full bg-slate-50 text-slate-800 overflow-hidden select-none p-2.5 sm:p-4">
-      {/* Screen Flash Overlay */}
-      {isFlashing && <div className="absolute inset-0 bg-white z-50 pointer-events-none" />}
-
-      {/* Top Navigation & Settings Bar (Camera Select, Upload Image, Timer Select) */}
-      <div className="z-20 flex items-center justify-center gap-2 sm:gap-3 w-full max-w-2xl shrink-0 mb-2">
-        {/* Cancel button */}
-        <button
-          onClick={handleCancel}
-          aria-label="Batalkan Sesi"
-          title="Batalkan Sesi"
-          className="p-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 hover:text-slate-900 flex items-center justify-center transition-colors cursor-pointer shadow-xs"
-        >
-          <X size={16} />
-        </button>
-
-        {/* Camera Selector Dropdown */}
-        <select
-          value={selectedDeviceId}
-          onChange={(e) => setSelectedDeviceId(e.target.value)}
-          disabled={countdown !== null || Boolean(poseReviewPhoto)}
-          aria-label="Pilih Kamera"
-          className="px-2.5 py-1.5 bg-white border border-slate-300 text-slate-800 rounded-lg text-xs font-medium shadow-xs focus:outline-none focus:ring-1 focus:ring-rose-500 max-w-[190px] sm:max-w-[260px] truncate cursor-pointer"
-        >
-          {videoDevices.length > 0 ? (
-            videoDevices.map((dev, idx) => (
-              <option key={dev.deviceId || idx} value={dev.deviceId}>
-                {dev.label || `Camera ${idx + 1}`}
-              </option>
-            ))
-          ) : (
-            <option value="">FaceTime HD Camera</option>
-          )}
-        </select>
-
-        {/* Timer Badge (Replaces Select Dropdown) */}
-        <button
-          type="button"
-          onClick={cycleTimer}
-          disabled={countdown !== null || Boolean(poseReviewPhoto)}
-          aria-label="Timer Badge"
-          title={`Timer: ${selectedTimer}s (Klik untuk ubah durasi)`}
-          className="px-3 py-1.5 bg-white hover:bg-slate-50 disabled:hover:bg-white border border-slate-300 text-slate-700 rounded-full text-xs font-bold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 active:scale-95"
-        >
-          <Timer size={14} className="text-rose-500" />
-          <span>{selectedTimer > 0 ? `${selectedTimer}s` : '0s'}</span>
-        </button>
-
-        {/* Pose Counter Badge */}
-        <div className="hidden min-[480px]:flex bg-white px-2.5 py-1 rounded-full border border-slate-200 shadow-xs font-bold text-xs text-slate-700 whitespace-nowrap ml-auto">
-          Pose <span className="text-rose-600 font-extrabold ml-1 mr-0.5">{currentPose + 1}</span>/{totalPhotos}
-        </div>
-      </div>
-
-      {/* Main Viewfinder / Pose Review Card (Aspect ratio matches exact mapping slot configuration) */}
+    <div className="fixed inset-0 z-40 bg-black flex items-center justify-center overflow-hidden select-none">
+      {/* Fullscreen Viewfinder */}
       <div
         data-testid="camera-viewfinder"
-        style={{
-          aspectRatio: `${slotWidth} / ${slotHeight}`,
-          borderRadius: activeSlot?.radius ? `${Math.min(28, Number(activeSlot.radius))}px` : undefined
-        }}
-        className="relative z-10 w-full max-w-xl max-h-[52vh] sm:max-h-[60vh] bg-slate-900 rounded-2xl overflow-hidden border-2 border-slate-300 shadow-md flex items-center justify-center my-auto shrink transition-all duration-300"
+        className="relative w-full h-[100dvh] bg-black overflow-hidden flex flex-col justify-between"
       >
-        {/* Mapping Frame Slot Dimension Indicator */}
-        <div className="absolute top-2.5 left-2.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg text-[10px] sm:text-xs font-mono font-bold text-white/90 z-20 flex items-center gap-1.5 border border-white/20 select-none pointer-events-none">
-          <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-          <span>Slot #{currentPose + 1}: {slotWidth}×{slotHeight}px</span>
-        </div>
-        {/* Loading Spinner until video stream is actively playing */}
+        {/* Screen Flash Overlay */}
+        {isFlashing && <div className="absolute inset-0 bg-white z-50 pointer-events-none" />}
+
+        {/* Full-bleed Video Background / Loading */}
         {!isVideoReady && !poseReviewPhoto && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 gap-2 bg-slate-900 z-20">
-            <Loader2 className="w-7 h-7 sm:w-9 sm:h-9 animate-spin text-rose-500" />
-            <span className="text-xs font-medium text-slate-300">Menghubungkan kamera...</span>
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-white/70 gap-2 bg-stone-950 z-10 pointer-events-none">
+            <Loader2 className="w-8 h-8 animate-spin text-white/80" />
+            <span className="text-xs font-mono uppercase tracking-widest mt-1">Menyiapkan kamera...</span>
           </div>
         )}
 
@@ -563,29 +541,101 @@ export default function CameraSession({
           autoPlay
           playsInline
           muted
-          className={`w-full h-full object-cover ${
+          className={`absolute inset-0 w-full h-full object-cover ${
             isMirrored ? 'scale-x-[-1]' : ''
           } transition-opacity duration-300 ${
             isVideoReady && !poseReviewPhoto ? 'opacity-100' : 'opacity-0'
           }`}
         />
 
-        {/* Fullscreen Expand/Collapse Button (Bottom-Right of viewfinder matching user screenshot) */}
-        <button
-          onClick={toggleFullscreen}
-          aria-label={isFullscreen ? 'Keluar Fullscreen' : 'Layar Penuh'}
-          title={isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
-          className="absolute bottom-3 right-3 z-30 p-2 rounded-xl bg-white/90 hover:bg-white text-slate-800 shadow-md border border-slate-200/90 transition-all cursor-pointer backdrop-blur-xs active:scale-95"
-        >
-          {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
-        </button>
+        {/* Floating Top Bar */}
+        <div className="relative z-20 px-4 sm:px-6 pt-4 sm:pt-5 pb-10 flex items-center justify-between gap-3 bg-gradient-to-b from-black/80 via-black/45 to-transparent">
+          {/* Close / Cancel */}
+          <button
+            type="button"
+            onClick={handleCancel}
+            aria-label="Batalkan Sesi"
+            title="Batalkan Sesi"
+            className="h-11 px-3 sm:px-4 rounded-full bg-black/75 hover:bg-black/90 text-white backdrop-blur-md shadow-lg flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer shrink-0 font-semibold text-xs sm:text-sm"
+          >
+            <X size={20} strokeWidth={2.5} />
+            <span className="hidden sm:inline">Kembali</span>
+          </button>
 
-        {/* Pose Review Overlay Snapshot (if photo captured) — interactive pan & pinch crop */}
+          {/* Center Pill: Camera picker button & Timer */}
+          <div className="flex items-center gap-1.5 bg-black/75 backdrop-blur-md p-1.5 rounded-full text-xs text-white shadow-lg min-w-0 max-w-[260px] sm:max-w-[340px]">
+            <button
+              type="button"
+              onClick={() => setIsCameraPickerOpen(true)}
+              disabled={countdown !== null || Boolean(poseReviewPhoto)}
+              aria-label="Pilih Kamera"
+              className="flex items-center gap-1.5 px-2.5 py-1 bg-transparent hover:bg-white/10 rounded-full text-white text-xs sm:text-sm font-semibold focus:outline-none truncate max-w-[160px] sm:max-w-[220px] cursor-pointer disabled:opacity-60 transition"
+            >
+              <Camera size={14} className="shrink-0 text-white/80" />
+              <span className="truncate">
+                {videoDevices.find((d) => d.deviceId === selectedDeviceId)?.label ||
+                  videoDevices[0]?.label ||
+                  'Pilih Kamera'}
+              </span>
+            </button>
+            <span className="h-4 w-px bg-white/30 shrink-0" />
+            <button
+              type="button"
+              onClick={cycleTimer}
+              disabled={countdown !== null || Boolean(poseReviewPhoto)}
+              aria-label="Timer Badge"
+              title={`Timer: ${selectedTimer}s (Klik untuk ubah durasi)`}
+              className="px-3 py-1.5 rounded-full bg-white hover:bg-stone-100 text-stone-900 text-xs font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-60 active:scale-95 shrink-0 shadow-sm"
+            >
+              <Timer size={14} strokeWidth={2.5} />
+              <span>{selectedTimer}s</span>
+            </button>
+          </div>
+
+          {/* Right: Mirror + Fullscreen */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsMirrored((prev) => !prev)}
+              aria-label="Toggle Mirror"
+              title={`Mirror: ${isMirrored ? 'On' : 'Off'}`}
+              className={`h-11 px-3 sm:px-4 rounded-full backdrop-blur-md shadow-lg flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer font-semibold text-xs sm:text-sm ${
+                isMirrored
+                  ? 'bg-white text-stone-900'
+                  : 'bg-black/75 hover:bg-black/90 text-white'
+              }`}
+            >
+              <FlipHorizontal size={18} strokeWidth={2.5} />
+              <span className="hidden sm:inline">Mirror: {isMirrored ? 'On' : 'Off'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? 'Keluar Fullscreen' : 'Layar Penuh'}
+              title={isFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh'}
+              className="hidden sm:flex w-11 h-11 rounded-full bg-black/75 hover:bg-black/90 text-white backdrop-blur-md shadow-lg items-center justify-center transition active:scale-95 cursor-pointer"
+            >
+              {isFullscreen ? <Minimize size={18} strokeWidth={2.5} /> : <Maximize size={18} strokeWidth={2.5} />}
+            </button>
+          </div>
+        </div>
+
+        {/* Pose Review Overlay Snapshot (matches exact frame slot aspect ratio) — interactive pan & pinch crop */}
         {poseReviewPhoto && (
-          <div
-            tabIndex={0}
-            aria-label="Geser dan pinch untuk crop foto"
-            className="absolute inset-0 z-20 overflow-hidden touch-none cursor-grab active:cursor-grabbing focus:outline-none"
+          <div className="absolute inset-0 z-20 bg-black/95 flex flex-col items-center justify-center p-4 pt-16 pb-32 gap-2.5">
+            <div className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] font-mono font-semibold text-white/85 select-none">
+              Crop Slot #{currentPose + 1}: {slotWidth}×{slotHeight}px
+            </div>
+            <div
+              tabIndex={0}
+              aria-label="Geser dan pinch untuk crop foto"
+              style={{
+                aspectRatio: `${slotWidth} / ${slotHeight}`,
+                width: `min(92vw, calc((100dvh - 180px) * ${slotWidth} / ${slotHeight}))`,
+                maxHeight: 'calc(100dvh - 180px)',
+                borderRadius: activeSlot?.radius ? `${Math.min(28, Number(activeSlot.radius))}px` : undefined
+              }}
+              className="relative rounded-2xl overflow-hidden border-2 border-white/40 shadow-2xl touch-none cursor-grab active:cursor-grabbing focus:outline-none focus:border-emerald-400 shrink-0"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture?.(e.pointerId);
               reviewPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -707,6 +757,7 @@ export default function CameraSession({
                 transform: `scale(${reviewCrop.zoom || 1}) translate(${-(reviewCrop.offsetX || 0) * (((reviewCrop.zoom || 1) - 1) / (2 * (reviewCrop.zoom || 1))) * 100}%, ${-(reviewCrop.offsetY || 0) * (((reviewCrop.zoom || 1) - 1) / (2 * (reviewCrop.zoom || 1))) * 100}%)`
               }}
             />
+            </div>
           </div>
         )}
 
@@ -718,22 +769,24 @@ export default function CameraSession({
               initial={{ scale: 0.3, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 1.5, opacity: 0 }}
-              className="absolute inset-0 flex items-center justify-center bg-black/40 pointer-events-none z-30"
+              className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 backdrop-blur-[2px] pointer-events-none z-30"
             >
-              <span className="text-7xl sm:text-9xl font-black text-white">
+              <span className="text-8xl sm:text-9xl font-black text-white drop-shadow-2xl">
                 {countdown}
               </span>
+              <p className="text-xs font-mono uppercase tracking-widest mt-3 text-white/85">
+                Gaya Pose #{currentPose + 1}!
+              </p>
             </motion.div>
           )}
         </AnimatePresence>
-      </div>
 
-      {/* Bottom Controls (Matching Screenshot: Mirror: Off/On, START, Flash: On/Off) */}
-      <div className="z-20 flex flex-col items-center gap-2 w-full max-w-lg pt-2 shrink-0">
+      {/* Floating Bottom Controls */}
+      <div className="relative z-20 px-4 pt-6 pb-5 sm:pb-6 flex flex-col items-center gap-2.5 bg-gradient-to-t from-black/90 via-black/50 to-transparent w-full">
         {poseReviewPhoto ? (
           <div className="flex flex-col items-center gap-2 w-full max-w-sm">
-            <div className="w-full flex items-center gap-2 bg-white/95 border border-slate-200 rounded-full px-3 py-1 shadow-2xs text-[11px]">
-              <span className="font-semibold text-slate-600 shrink-0">Zoom</span>
+            <div className="w-full flex items-center gap-2 bg-black/60 backdrop-blur-md border border-white/15 rounded-full px-3 py-1.5 text-[11px] text-white">
+              <span className="font-semibold text-white/80 shrink-0">Zoom</span>
               <input
                 type="range"
                 min="1"
@@ -741,96 +794,253 @@ export default function CameraSession({
                 step="0.05"
                 value={reviewCrop.zoom || 1}
                 onChange={(e) => setReviewCrop((prev) => ({ ...prev, zoom: Number(e.target.value) }))}
-                className="flex-1 accent-rose-600 cursor-pointer"
+                className="flex-1 accent-emerald-400 cursor-pointer"
               />
-              <span className="font-mono text-slate-600 w-8 text-right">{(reviewCrop.zoom || 1).toFixed(1)}x</span>
+              <span className="font-mono text-white/80 w-8 text-right">{(reviewCrop.zoom || 1).toFixed(1)}x</span>
               <button
                 type="button"
                 onClick={() => setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 })}
-                className="text-rose-600 hover:text-rose-700 font-bold pl-1 cursor-pointer"
+                className="text-amber-300 hover:text-amber-200 font-bold pl-1 cursor-pointer"
               >
                 Reset
               </button>
             </div>
-            <div className="flex flex-col sm:flex-row items-center gap-2 w-full">
+            <div className="flex items-center gap-2 w-full">
               <button
+                type="button"
                 onClick={handleRetake}
-                className="w-full sm:flex-1 py-2.5 px-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-xs transition-all cursor-pointer active:scale-98"
+                className="flex-1 py-2.5 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 bg-white/15 hover:bg-white/25 text-white border border-white/20 backdrop-blur-md transition-all cursor-pointer active:scale-95"
               >
-                <RotateCcw size={15} className="text-slate-500" />
-                Foto Ulang (Retake)
+                <RotateCcw size={15} />
+                Foto Ulang
               </button>
               <button
+                type="button"
                 onClick={handleAcceptPhoto}
-                className="w-full sm:flex-1 py-2.5 px-3 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-all cursor-pointer active:scale-98"
+                className="flex-1 py-2.5 px-3 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg transition-all cursor-pointer active:scale-95"
               >
                 <Check size={15} />
-                Gunakan Foto Ini
+                Gunakan Foto
               </button>
             </div>
           </div>
         ) : (
-          <div className="flex items-center justify-center gap-3 sm:gap-4 w-full">
-            {/* Mirror Toggle Button (Default Off) */}
-            <button
-              type="button"
-              onClick={() => setIsMirrored((prev) => !prev)}
-              aria-label="Toggle Mirror"
-              title="Atur Mirror Kamera (Default Off)"
-              className={`min-w-[100px] sm:min-w-[120px] py-2.5 sm:py-3 px-4 sm:px-5 rounded-full font-bold text-xs sm:text-sm border shadow-xs transition-all cursor-pointer active:scale-95 ${
-                isMirrored
-                  ? 'bg-rose-50 text-rose-600 border-rose-300'
-                  : 'bg-white text-slate-700 hover:text-slate-900 border-rose-200 hover:border-rose-300'
-              }`}
-            >
-              <span>Mirror: {isMirrored ? 'On' : 'Off'}</span>
-            </button>
-
-            {/* START Button */}
-            <button
-              type="button"
-              disabled={countdown !== null}
-              onClick={triggerCaptureSequence}
-              aria-label="Mulai Pengambilan Foto"
-              className={`min-w-[110px] sm:min-w-[130px] py-2.5 sm:py-3 px-6 sm:px-7 rounded-full font-extrabold text-xs sm:text-sm tracking-wide shadow-md transition-all cursor-pointer active:scale-95 ${
-                countdown !== null
-                  ? 'bg-slate-300 text-slate-500 cursor-not-allowed shadow-none'
-                  : 'bg-pink-500 hover:bg-pink-600 active:bg-pink-700 text-white shadow-pink-200'
-              }`}
-            >
-              {countdown !== null ? `${countdown}s...` : 'START'}
-            </button>
-
-            {/* Flash Indicator / Toggle */}
-            {isFlashSupported ? (
-              <button
-                type="button"
-                onClick={toggleFlash}
-                aria-label="Toggle Flash"
-                title={isFlashEnabled ? "Flash Aktif" : "Flash Nonaktif"}
-                className={`min-w-[100px] sm:min-w-[120px] py-2.5 sm:py-3 px-4 sm:px-5 rounded-full font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer active:scale-95 ${
-                  isFlashEnabled
-                    ? "bg-pink-500 hover:bg-pink-600 active:bg-pink-700 text-white shadow-pink-200"
-                    : "bg-white text-slate-700 hover:text-slate-900 border border-slate-200"
-                }`}
-              >
-                <Zap size={14} className={isFlashEnabled ? "text-white" : "text-slate-500"} />
-                <span>Flash: {isFlashEnabled ? "On" : "Off"}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled
-                aria-label="Flash Disabled"
-                title="Flash kamera tidak didukung pada perangkat ini"
-                className="min-w-[100px] sm:min-w-[120px] py-2.5 sm:py-3 px-4 sm:px-5 rounded-full font-bold text-xs sm:text-sm bg-slate-200 text-slate-400 border border-slate-300 shadow-none flex items-center justify-center gap-1.5 cursor-not-allowed opacity-80"
-              >
-                <ZapOff size={14} className="text-slate-400" />
-                <span>Flash: Off</span>
-              </button>
+          <>
+            {/* Pose Dots Indicator */}
+            {totalPhotos > 1 && (
+              <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-black/45 backdrop-blur-md border border-white/10 text-xs text-white shadow-md">
+                <span className="font-mono text-[11px] font-medium text-white/85">
+                  Pose {Math.min(capturedPhotos.length + 1, totalPhotos)}/{totalPhotos}
+                </span>
+                <div className="flex items-center gap-1">
+                  {Array.from({ length: totalPhotos }, (_, idx) => (
+                    <div
+                      key={idx}
+                      className={`h-1.5 rounded-full transition-all duration-300 ${
+                        capturedPhotos[idx]
+                          ? 'w-5 bg-emerald-400'
+                          : idx === capturedPhotos.length && countdown !== null
+                            ? 'w-5 bg-amber-400 animate-pulse'
+                            : 'w-2 bg-white/30'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
             )}
-          </div>
+
+            {/* Main Controls Row: Left (Flash/Retake), Center (Shutter), Right (Mini Preview) */}
+            <div className="w-full relative flex items-center justify-center min-h-[76px]">
+              {/* Left: Flash toggle & Quick Retake Last Pose */}
+              <div className="absolute left-3 sm:left-5 flex items-center gap-2">
+                {capturedPhotos.length > 0 && countdown === null && (
+                  <button
+                    type="button"
+                    onClick={handleRetakeLastPose}
+                    title="Ulangi Pose Terakhir"
+                    aria-label="Ulangi Pose Terakhir"
+                    className="h-11 px-3 sm:px-4 rounded-full bg-black/75 hover:bg-black/90 text-white backdrop-blur-md flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer shadow-lg font-semibold text-xs sm:text-sm"
+                  >
+                    <RotateCcw size={18} strokeWidth={2.5} />
+                    <span className="hidden sm:inline">Ulangi Pose</span>
+                  </button>
+                )}
+                {isFlashSupported && (
+                  <button
+                    type="button"
+                    onClick={toggleFlash}
+                    aria-label="Toggle Flash"
+                    title={isFlashEnabled ? 'Flash Aktif' : 'Flash Nonaktif'}
+                    className={`w-11 h-11 rounded-full backdrop-blur-md flex items-center justify-center transition active:scale-95 cursor-pointer shadow-lg ${
+                      isFlashEnabled
+                        ? 'bg-amber-400 text-stone-900'
+                        : 'bg-black/75 hover:bg-black/90 text-white'
+                    }`}
+                  >
+                    {isFlashEnabled ? <Zap size={18} strokeWidth={2.5} /> : <ZapOff size={18} strokeWidth={2.5} />}
+                  </button>
+                )}
+              </div>
+
+              {/* Center: Floating Circular Shutter Button */}
+              <button
+                type="button"
+                disabled={countdown !== null}
+                onClick={triggerCaptureSequence}
+                aria-label="Mulai Pengambilan Foto"
+                className="group relative flex items-center justify-center p-1 rounded-full border-4 border-white/70 hover:border-white active:scale-90 transition duration-150 cursor-pointer disabled:opacity-40 shadow-2xl"
+                title={
+                  totalPhotos > 1
+                    ? `Ambil Pose ${Math.min(capturedPhotos.length + 1, totalPhotos)}/${totalPhotos}`
+                    : 'Ambil Foto'
+                }
+              >
+                <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center text-stone-900 shadow-lg group-hover:bg-stone-100 transition">
+                  {countdown !== null ? (
+                    <span className="text-xl font-black">{countdown}</span>
+                  ) : (
+                    <Camera size={26} className="text-stone-900" />
+                  )}
+                </div>
+              </button>
+
+              {/* Right: Compact Mini Preview Frame + Foto */}
+              <div className="absolute right-3 sm:right-4 flex items-center">
+                <button
+                  type="button"
+                  disabled={countdown !== null}
+                  onClick={() => setIsMiniPreviewOpen(true)}
+                  aria-label="Buka Preview Frame"
+                  title={
+                    capturedPhotos.length > 0
+                      ? `Preview pose (${capturedPhotos.length}/${totalPhotos})`
+                      : 'Preview frame template'
+                  }
+                  className="relative w-14 h-20 sm:w-16 sm:h-[88px] rounded-xl overflow-hidden shadow-xl hover:scale-105 active:scale-95 transition-transform duration-150 cursor-pointer bg-stone-900 flex items-center justify-center disabled:opacity-50"
+                >
+                  {capturedPhotos.length > 0 ? (
+                    <img
+                      src={capturedPhotos[capturedPhotos.length - 1]}
+                      alt="Mini Preview"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : layoutConfig?.customFrame?.imageUrl || layoutConfig?.frameUrl || layoutConfig?.frameImageUrl ? (
+                    <div className="w-full h-full relative bg-stone-900 flex items-center justify-center p-0.5">
+                      <img
+                        src={layoutConfig?.customFrame?.imageUrl || layoutConfig?.frameUrl || layoutConfig?.frameImageUrl}
+                        alt="Frame Template"
+                        className="w-full h-full object-contain"
+                      />
+                      <div className="absolute inset-x-0 bottom-0 py-0.5 bg-black/70 text-[8px] font-semibold text-white/90 text-center tracking-wider uppercase">
+                        Frame
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center gap-0.5 text-white/60">
+                      <ImageIcon size={18} />
+                      <span className="text-[8px] font-semibold uppercase tracking-wider">Frame</span>
+                    </div>
+                  )}
+                  {capturedPhotos.length > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 border-2 border-white text-white font-mono text-[9px] font-bold flex items-center justify-center shadow">
+                      {capturedPhotos.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Helper text */}
+            <p className="text-center text-[11px] font-medium text-white/80 drop-shadow">
+              {countdown !== null
+                ? 'Sedang menghitung mundur...'
+                : totalPhotos > 1
+                  ? capturedPhotos.length >= totalPhotos
+                    ? 'Semua pose selesai! Klik preview untuk melihat hasil.'
+                    : `Ambil Pose ${capturedPhotos.length + 1} dari ${totalPhotos}`
+                  : 'Ketuk tombol kamera untuk mengambil foto'}
+            </p>
+          </>
         )}
+      </div>
+
+      {/* 3-State Mini Preview Modal */}
+      <FrameMiniPreviewModal
+        isOpen={isMiniPreviewOpen}
+        onClose={() => setIsMiniPreviewOpen(false)}
+        capturedPhotos={capturedPhotos}
+        totalPhotos={totalPhotos}
+        layoutConfig={layoutConfig}
+        onRetakeLastPose={handleRetakeLastPose}
+        onResetAll={handleResetAllPhotos}
+      />
+
+      {/* Translucent Camera Picker Modal */}
+      <AnimatePresence>
+        {isCameraPickerOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+            onClick={() => setIsCameraPickerOpen(false)}
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              transition={{ duration: 0.16 }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-3xl bg-black/75 backdrop-blur-xl border border-white/25 text-white shadow-2xl overflow-hidden"
+            >
+              <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/15">
+                <div className="flex items-center gap-2">
+                  <Camera size={16} className="text-white/85" />
+                  <h3 className="text-sm font-bold">Pilih Kamera</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsCameraPickerOpen(false)}
+                  aria-label="Tutup"
+                  className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="p-3 space-y-1.5 max-h-[60vh] overflow-y-auto">
+                {videoDevices.length > 0 ? (
+                  videoDevices.map((dev, idx) => {
+                    const isSelected = dev.deviceId === selectedDeviceId;
+                    return (
+                      <button
+                        key={dev.deviceId || idx}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDeviceId(dev.deviceId);
+                          try {
+                            window.localStorage.setItem(CAMERA_STORAGE_KEY, dev.deviceId);
+                          } catch {}
+                          setIsCameraPickerOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-2xl text-left text-xs sm:text-sm font-medium transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-white text-stone-900 font-bold shadow-md'
+                            : 'bg-white/10 hover:bg-white/20 text-white border border-white/10'
+                        }`}
+                      >
+                        <span className="truncate">{dev.label || `Camera ${idx + 1}`}</span>
+                        {isSelected && <Check size={16} className="shrink-0 text-emerald-600" strokeWidth={3} />}
+                      </button>
+                    );
+                  })
+                ) : (
+                  <p className="text-center text-xs text-white/60 py-4">Tidak ada kamera lain terdeteksi.</p>
+                )}
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       </div>
     </div>
   );

@@ -1,0 +1,26 @@
+services:
+  photobooth-app:
+    # Local build: builds from ./Dockerfile
+    # Production server: optionally pull from registry using APP_IMAGE in .env
+    image: ${APP_IMAGE:-photobooth:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: photobooth_app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: ${PORT:-5025}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL must be set in .env}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      SERVE_STATIC: "true"
+      UPLOADS_DIR: ${UPLOADS_DIR:-uploads}
+      PRINT_AGENT_TOKEN: ${PRINT_AGENT_TOKEN:?PRINT_AGENT_TOKEN must be set in .env}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports:
+      - "${APP_PORT:-5025}:${PORT:-5025}"
+    volumes:
+      - ./data/uploads:/app/server/uploads
+      - ./data/app:/app/server/data

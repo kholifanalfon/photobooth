@@ -10,3 +10,5 @@ uploads/
 server/uploads_test/
 uploads_test/
 server/data_test/
+server/data/*.json
+data/app/*.json

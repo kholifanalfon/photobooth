@@ -71,6 +71,58 @@ export function resolveFilterCss(filterPreset = 'original') {
   return found ? found.ctxFilter : 'none';
 }
 
+function applyPixelFilterFallback(ctx, x, y, w, h, filterPreset) {
+  if (!filterPreset || filterPreset === 'original') return;
+  try {
+    const sx = Math.max(0, Math.round(x));
+    const sy = Math.max(0, Math.round(y));
+    const sw = Math.min(ctx.canvas.width - sx, Math.round(w));
+    const sh = Math.min(ctx.canvas.height - sy, Math.round(h));
+    if (sw <= 0 || sh <= 0) return;
+    const imgData = ctx.getImageData(sx, sy, sw, sh);
+    const d = imgData.data;
+    const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i];
+      let g = d[i + 1];
+      let b = d[i + 2];
+
+      if (filterPreset === 'bw') {
+        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+        r = g = b = (gray - 128) * 1.1 + 128;
+      } else if (filterPreset === 'sepia') {
+        const sr = r * 0.393 + g * 0.769 + b * 0.189;
+        const sg = r * 0.349 + g * 0.686 + b * 0.168;
+        const sb = r * 0.272 + g * 0.534 + b * 0.131;
+        r = (r * 0.25 + sr * 0.75) * 1.02;
+        g = (g * 0.25 + sg * 0.75) * 1.02;
+        b = (b * 0.25 + sb * 0.75) * 1.02;
+      } else if (filterPreset === 'warm') {
+        r = r * 1.1 + 8;
+        g = g * 1.04 + 2;
+        b = b * 0.92;
+      } else if (filterPreset === 'cool') {
+        r = r * 0.94;
+        g = g * 1.02;
+        b = b * 1.1 + 6;
+      } else if (filterPreset === 'vivid') {
+        const avg = (r + g + b) / 3;
+        r = ((avg + (r - avg) * 1.35) - 128) * 1.12 + 128;
+        g = ((avg + (g - avg) * 1.35) - 128) * 1.12 + 128;
+        b = ((avg + (b - avg) * 1.35) - 128) * 1.12 + 128;
+      }
+
+      d[i] = clamp(r);
+      d[i + 1] = clamp(g);
+      d[i + 2] = clamp(b);
+    }
+    ctx.putImageData(imgData, sx, sy);
+  } catch {
+    // Ignore CORS-tainted canvas or unsupported context errors
+  }
+}
+
 function clamp(val, min, max) {
   const n = Number(val);
   if (!Number.isFinite(n)) return min;
@@ -214,7 +266,8 @@ export async function composePhotosToFrame(photos = [], options = {}) {
     customCanvas = null,
     customFrame = null,
     filterPreset = 'original',
-    slotTransforms = {}
+    slotTransforms = {},
+    preserveEmptySlots = false
   } = options;
   const activeCssFilter = resolveFilterCss(filterPreset);
 
@@ -349,13 +402,16 @@ export async function composePhotosToFrame(photos = [], options = {}) {
     const borderWidth = Number(slot.borderWidth) >= 0 ? Number(slot.borderWidth) : 0;
     const borderColor = slot.borderColor || '#FFFFFF';
 
-    // For custom frames (e.g. double strip / mirror slots), support explicit slot.photoIndex or repeat photos if fewer taken than slots
+    // For custom frames (e.g. double strip / mirror slots), support explicit slot.photoIndex.
+    // When preserveEmptySlots is true (partial mini preview), leave untaken slots empty instead of repeating another photo.
     const targetPhotoIdx = (slot.photoIndex !== undefined && slot.photoIndex !== null)
       ? Number(slot.photoIndex)
-      : (photos.length > 0 ? i % photos.length : i);
+      : (preserveEmptySlots ? i : (photos.length > 0 ? i % photos.length : i));
 
     const photoSrc = isCustomFrame
-      ? (photos[targetPhotoIdx] || (photos.length > 0 ? photos[targetPhotoIdx % photos.length] : null))
+      ? (preserveEmptySlots
+          ? (photos[targetPhotoIdx] || null)
+          : (photos[targetPhotoIdx] || (photos.length > 0 ? photos[targetPhotoIdx % photos.length] : null)))
       : photos[i];
 
     if (photoSrc) {
@@ -363,8 +419,9 @@ export async function composePhotosToFrame(photos = [], options = {}) {
         ? photoSrc
         : await loadImage(photoSrc);
 
-      // Center crop calculation ensuring photo fills exact slot width and height (cover mode)
-      const slotTransform = (slotTransforms && slotTransforms[i]) || {};
+      // Center crop calculation ensuring photo fills exact slot width and height (cover mode).
+      // Key by targetPhotoIdx first so mirrored slots automatically follow their source photo's crop & pan.
+      const slotTransform = (slotTransforms && (slotTransforms[targetPhotoIdx] || slotTransforms[i])) || {};
       const { cropX, cropY, cropW, cropH } = calculateCenterCrop(
         img.width,
         img.height,
@@ -379,12 +436,15 @@ export async function composePhotosToFrame(photos = [], options = {}) {
       drawRoundRect(ctx, slotX, slotY, slotW, slotH, radius);
       ctx.clip();
 
-      if ('filter' in ctx || activeCssFilter !== 'none') {
+      const hasCanvasFilter = 'filter' in ctx && typeof ctx.filter === 'string';
+      if (hasCanvasFilter && activeCssFilter !== 'none') {
         ctx.filter = activeCssFilter;
       }
       ctx.drawImage(img, cropX, cropY, cropW, cropH, slotX, slotY, slotW, slotH);
-      if ('filter' in ctx || activeCssFilter !== 'none') {
+      if (hasCanvasFilter && activeCssFilter !== 'none') {
         ctx.filter = 'none';
+      } else if (!hasCanvasFilter && activeCssFilter !== 'none') {
+        applyPixelFilterFallback(ctx, slotX, slotY, slotW, slotH, filterPreset);
       }
       ctx.restore();
 
@@ -457,7 +517,8 @@ export async function renderPhotoToPaper(photoSource, options = {}) {
     customCanvas = null,
     customFrame = null,
     filterPreset = 'original',
-    slotTransforms = {}
+    slotTransforms = {},
+    preserveEmptySlots = false
   } = options;
   const activeCssFilter = resolveFilterCss(filterPreset);
 

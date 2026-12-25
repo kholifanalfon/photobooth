@@ -36,6 +36,14 @@ const DEFAULT_LANDING_CONFIG = {
   autoPrint: false
 };
 
+// crypto.randomUUID is unavailable on plain-http LAN kiosks, so fall back to a manual v4 UUID.
+function createSessionId() {
+  return globalThis.crypto?.randomUUID?.() ?? 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(
+    /x/g,
+    () => Math.floor(Math.random() * 16).toString(16)
+  );
+}
+
 export default function App() {
   const [currentStep, setCurrentStep] = useState('LANDING'); // EVENT_SELECT | LANDING | FRAME_PICKER | CAMERA | PREVIEW | DOWNLOAD
   const [eventsList, setEventsList] = useState([]);
@@ -476,9 +484,9 @@ export default function App() {
 
     setAvailableCustomFrames(activeFrames);
 
-    // Instant fallback ID so session is valid immediately
-    let newSessionId = 'sess_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
-    setCurrentSessionId(newSessionId);
+    // ID only; the server creates the session row on the first photo upload,
+    // so reloads and abandoned visits leave no empty sessions behind.
+    setCurrentSessionId(createSessionId());
 
     // Check if this device already selected a frame previously for this event
     const rememberedFrame = loadDeviceFrame(activeEvent?.id, activeFrames);
@@ -497,37 +505,7 @@ export default function App() {
       setCurrentStep('FRAME_PICKER');
     }
 
-    // Lakukan pembuatan sesi ke server dan preload frame di background halaman FrameSelector
-    try {
-      const postUrl = resolveApiUrl('/api/sessions');
-      const payload = {
-        eventId: activeEvent?.id || null,
-        frameTemplate: customFrame?.id || 'custom',
-        photoCount: Number(customFrame?.photoCount) || 4,
-        frameColor: '#FFFFFF'
-      };
-
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timeoutId = controller ? setTimeout(() => controller.abort(), 2500) : null;
-
-      const res = await fetch(postUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        signal: controller ? controller.signal : undefined
-      });
-      if (timeoutId) clearTimeout(timeoutId);
-
-      if (res.ok) {
-        const created = await res.json();
-        if (created && created.id) {
-          setCurrentSessionId(created.id);
-        }
-      }
-    } catch (err) {
-      console.warn('Could not persist session to backend, using fallback ID:', err);
-    }
-
+    // Preload frame di background halaman FrameSelector
     setFrameLoadingProgress({
       percent: 75,
       message: 'Memuat gambar frame...'
@@ -678,6 +656,7 @@ export default function App() {
               photos={capturedPhotos}
               layoutConfig={layoutConfig}
               sessionId={currentSessionId}
+              eventId={activeEvent?.id}
               onResetSession={handleResetSession}
               printerConfig={effectiveLandingConfig}
             />

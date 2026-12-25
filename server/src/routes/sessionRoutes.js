@@ -42,48 +42,64 @@ router.get('/', async (req, res) => {
     const { eventId } = req.query;
     const host = process.env.PUBLIC_HOST_URL || (req.headers.host ? `${req.protocol}://${req.headers.host}` : 'http://localhost:5000');
 
-    // 1. Gather photo files from uploads/photos and uploads
+    // 1. Gather photo files and query DB in parallel
     const searchDirs = [
       { dir: photosDir, urlPrefix: '/uploads/photos' },
       { dir: uploadsDir, urlPrefix: '/uploads' }
     ];
 
-    const fileMap = new Map();
-
-    for (const { dir, urlPrefix } of searchDirs) {
-      if (!fs.existsSync(dir)) continue;
-      try {
-        const files = await fs.promises.readdir(dir);
-        for (const file of files) {
-          if (file.startsWith('photo_') && /\.(jpg|jpeg|png|webp)$/i.test(file)) {
-            if (!fileMap.has(file)) {
-              try {
-                const stat = await fs.promises.stat(path.join(dir, file));
-                fileMap.set(file, {
-                  filename: file,
-                  url: `${urlPrefix}/${file}`,
-                  downloadUrl: `${host}/download/${file}`,
-                  apiDownloadUrl: `${host}/api/photos/download/${file}`,
-                  size: stat.size,
-                  createdAt: stat.mtime.toISOString(),
-                  mtimeMs: stat.mtimeMs
-                });
-              } catch (_) {}
-            }
+    const scanPhotosPromise = (async () => {
+      const map = new Map();
+      const dirResults = await Promise.all(
+        searchDirs.map(async ({ dir, urlPrefix }) => {
+          if (!fs.existsSync(dir)) return [];
+          try {
+            const files = await fs.promises.readdir(dir);
+            const photoFiles = files.filter(
+              (file) => file.startsWith('photo_') && /\.(jpg|jpeg|png|webp)$/i.test(file)
+            );
+            const stats = await Promise.all(
+              photoFiles.map(async (file) => {
+                try {
+                  const stat = await fs.promises.stat(path.join(dir, file));
+                  return {
+                    filename: file,
+                    url: `${urlPrefix}/${file}`,
+                    downloadUrl: `${host}/download/${file}`,
+                    apiDownloadUrl: `${host}/api/photos/download/${file}`,
+                    size: stat.size,
+                    createdAt: stat.mtime.toISOString(),
+                    mtimeMs: stat.mtimeMs
+                  };
+                } catch (_) {
+                  return null;
+                }
+              })
+            );
+            return stats.filter(Boolean);
+          } catch (_) {
+            return [];
+          }
+        })
+      );
+      for (const entries of dirResults) {
+        for (const entry of entries) {
+          if (!map.has(entry.filename)) {
+            map.set(entry.filename, entry);
           }
         }
-      } catch (_) {}
-    }
+      }
+      return map;
+    })();
 
-    // 2. Query Prisma database if available
-    let dbSessions = [];
-    if (process.env.DATABASE_URL) {
+    const dbSessionsPromise = (async () => {
+      if (!process.env.DATABASE_URL) return [];
       try {
         const where = {};
         if (eventId) {
           where.eventId = eventId;
         }
-        dbSessions = await prisma.boothSession.findMany({
+        return await prisma.boothSession.findMany({
           where,
           orderBy: { createdAt: 'desc' },
           include: { photos: true, printJobs: true },
@@ -93,8 +109,11 @@ router.get('/', async (req, res) => {
         if (process.env.NODE_ENV !== 'test') {
           console.warn('Prisma DB error in get all sessions:', dbErr.message);
         }
+        return [];
       }
-    }
+    })();
+
+    const [fileMap, dbSessions] = await Promise.all([scanPhotosPromise, dbSessionsPromise]);
 
     // 3. Group by session
     const sessionMap = new Map();
