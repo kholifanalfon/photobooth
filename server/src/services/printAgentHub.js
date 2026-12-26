@@ -43,8 +43,16 @@ class PrintAgentHub {
     }
   }
 
+  setExpectedToken(token) {
+    this.customToken = typeof token === 'string' ? token.trim() : '';
+  }
+
+  getExpectedToken() {
+    return (this.customToken || process.env.PRINT_AGENT_TOKEN || '').trim();
+  }
+
   _verifyToken(req) {
-    const expectedToken = (process.env.PRINT_AGENT_TOKEN || '').trim();
+    const expectedToken = this.getExpectedToken();
     if (!expectedToken) {
       // Fail closed in production if PRINT_AGENT_TOKEN is not configured
       return process.env.NODE_ENV !== 'production';

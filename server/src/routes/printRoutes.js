@@ -9,6 +9,29 @@ router.get('/agent-status', (req, res) => {
   return res.json(printAgentHub.getStatus());
 });
 
+// POST /api/print/agent-token
+router.post('/agent-token', async (req, res) => {
+  const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+  if (!token) {
+    return res.status(400).json({ error: 'Token tidak boleh kosong' });
+  }
+  printAgentHub.setExpectedToken(token);
+  if (process.env.DATABASE_URL) {
+    try {
+      await prisma.appConfig.upsert({
+        where: { key: 'print_agent_token' },
+        create: { key: 'print_agent_token', value: { token } },
+        update: { value: { token } }
+      });
+    } catch (dbErr) {
+      if (process.env.NODE_ENV !== 'test') {
+        console.warn('Prisma DB error saving print_agent_token:', dbErr.message);
+      }
+    }
+  }
+  return res.json({ success: true, message: 'Print Agent Token diperbarui' });
+});
+
 // GET /api/print/jobs/:jobId
 router.get('/jobs/:jobId', (req, res) => {
   const job = printAgentHub.getJob(req.params.jobId);

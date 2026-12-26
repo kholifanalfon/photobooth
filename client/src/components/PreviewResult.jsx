@@ -770,7 +770,14 @@ export default function PreviewResult({
           : 'Mengirim ke printer...'
       );
 
-      const printEndpoint = resolveApiUrl('/api/print', apiBaseUrl);
+      let localAgentBase = '';
+      try {
+        localAgentBase = (window.localStorage.getItem('photobooth:localAgentUrl') || '').trim().replace(/\/+$/, '');
+      } catch {}
+      const useDirectLocalPrint = printMethod === 'agent' && Boolean(localAgentBase);
+      const printEndpoint = useDirectLocalPrint
+        ? `${localAgentBase}/api/print`
+        : resolveApiUrl('/api/print', apiBaseUrl);
       printProgressInfoRef.current = { currentSheet: 1, totalSheets: printJobs.length };
       for (let i = 0; i < printJobs.length; i++) {
         if (printCancelRef.current) {
@@ -809,7 +816,7 @@ export default function PreviewResult({
           throw err;
         }
 
-        if (printMethod === 'agent') {
+        if (printMethod === 'agent' && !useDirectLocalPrint) {
           const data = await res.json();
           const jobId = data?.jobId;
           if (jobId) {

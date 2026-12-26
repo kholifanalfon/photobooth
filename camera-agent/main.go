@@ -53,6 +53,21 @@ func promptValue(reader *bufio.Reader, step int, total int, label string, def st
 	return line
 }
 
+func loadOrCreatePrintToken(tokenFile string) string {
+	if raw, err := os.ReadFile(tokenFile); err == nil {
+		if tok := strings.TrimSpace(string(raw)); tok != "" {
+			return tok
+		}
+	}
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return fmt.Sprintf("pb-%d", time.Now().UnixNano())
+	}
+	tok := fmt.Sprintf("%x", b)
+	_ = os.WriteFile(tokenFile, []byte(tok+"\n"), 0o600)
+	return tok
+}
+
 func runInteractiveTUI(cfg *Config) {
 	reader := bufio.NewReader(os.Stdin)
 	fmt.Print("\033[2J\033[H")
@@ -61,52 +76,11 @@ func runInteractiveTUI(cfg *Config) {
 	fmt.Printf("%s%s╰────────────────────────────────────────────────────╯%s\n\n", ansiCyan, ansiBold, ansiReset)
 	fmt.Printf("  %sTekan Enter untuk menggunakan nilai default.%s\n\n", ansiDim, ansiReset)
 
-	cfg.SimPort = promptValue(reader, 1, 4, "Port Agent / Simulasi Kamera", cfg.SimPort, false)
-	cfg.WatchDir = promptValue(reader, 2, 4, "Watch Folder", cfg.WatchDir, false)
-	httpsAns := strings.ToLower(promptValue(reader, 3, 4, "Gunakan HTTPS di IP lokal? (y/n)", "n", false))
+	httpsAns := strings.ToLower(promptValue(reader, 1, 2, "Gunakan HTTPS di IP lokal? (y/n)", "n", false))
 	cfg.UseHTTPS = httpsAns == "y" || httpsAns == "yes" || httpsAns == "ya"
-	if cfg.UseHTTPS {
-		cfg.TLSCert = promptValue(reader, 3, 4, "Path file TLS Cert (.pem)", cfg.TLSCert, false)
-		cfg.TLSKey = promptValue(reader, 3, 4, "Path file TLS Key (.pem)", cfg.TLSKey, false)
-		_, cErr := os.Stat(cfg.TLSCert)
-		_, kErr := os.Stat(cfg.TLSKey)
-		if cErr == nil && kErr == nil {
-			repAns := strings.ToLower(promptValue(reader, 3, 4, "Sertifikat sudah ada. Replace & generate ulang? (y/n)", "n", false))
-			if repAns == "y" || repAns == "yes" || repAns == "ya" {
-				_ = os.Remove(cfg.TLSCert)
-				_ = os.Remove(cfg.TLSKey)
-				fmt.Printf("  %s✓ Sertifikat lama dihapus, akan di-generate ulang.%s\n", ansiGreen, ansiReset)
-			} else {
-				fmt.Printf("  %s✓ Menggunakan sertifikat yang sudah ada.%s\n", ansiDim, ansiReset)
-			}
-		}
-	}
-	printAns := strings.ToLower(promptValue(reader, 4, 4, "Aktifkan Printer Agent (Auto-Print)? (y/n)", "n", false))
+
+	printAns := strings.ToLower(promptValue(reader, 2, 2, "Aktifkan Printer Agent (Auto-Print)? (y/n)", "n", false))
 	cfg.EnablePrint = printAns == "y" || printAns == "yes" || printAns == "ya"
-	if cfg.EnablePrint {
-		defaultWS := cfg.PrintWSURL
-		if defaultWS == "" {
-			defaultWS = derivePrintWSURL(cfg.ServerURL)
-		}
-		if defaultWS == "" {
-			defaultWS = "ws://127.0.0.1:3001/ws/print-agent"
-		}
-		cfg.PrintWSURL = promptValue(reader, 4, 4, "WebSocket URL Printer Agent", defaultWS, false)
-		cfg.PrintToken = promptValue(reader, 4, 4, "Print Agent Token (PRINT_AGENT_TOKEN)", cfg.PrintToken, false)
-		cfg.PrinterName = promptValue(reader, 4, 4, "Nama Default Printer", cfg.PrinterName, true)
-		if cfg.PrinterName == "" {
-			cfg.PrinterName = "EPSON L3250 Series"
-		}
-		cfg.PrintAgentName = promptValue(reader, 4, 4, "Nama Identitas Agent", cfg.PrintAgentName, true)
-		if strings.HasPrefix(strings.ToLower(cfg.PrintWSURL), "wss://") {
-			caAns := promptValue(reader, 4, 4, "Path CA Cert untuk self-signed WSS (opsional)", cfg.PrintCA, true)
-			cfg.PrintCA = caAns
-			if cfg.PrintCA == "" {
-				insecAns := strings.ToLower(promptValue(reader, 4, 4, "Skip verifikasi TLS untuk IP lokal? (y/n)", "n", true))
-				cfg.PrintTLSInsecure = insecAns == "y" || insecAns == "yes" || insecAns == "ya"
-			}
-		}
-	}
 	fmt.Println()
 }
 
@@ -600,6 +574,8 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 	mux.HandleFunc("/print-sim", handlePrintSimPage)
 	mux.HandleFunc("/api/print-sim/jobs", handlePrintSimJobs)
 	mux.HandleFunc("/print-sim/files/", handlePrintSimFile)
+	mux.HandleFunc("/api/print", handleLocalPrint(cfg.PrinterName, cfg.PrintDryRun))
+	mux.HandleFunc("/api/printers", handleLocalPrinters(cfg.PrinterName))
 	mux.HandleFunc("/events", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache, no-transform")
@@ -631,6 +607,118 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 				return
 			}
 		}
+	})
+
+	// Local LAN printer list endpoint
+	mux.HandleFunc("/printers", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Content-Type", "application/json")
+		out, err := exec.Command("lpstat", "-a").Output()
+		var printers []string
+		if err == nil {
+			for _, line := range strings.Split(string(out), "\n") {
+				fields := strings.Fields(line)
+				if len(fields) > 0 {
+					printers = append(printers, fields[0])
+				}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"printers": printers})
+	})
+
+	// Local LAN direct print endpoint (0 ms, no backend required)
+	mux.HandleFunc("/print", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+
+		var req struct {
+			ImageData string `json:"imageData"`
+			ImageURL  string `json:"imageUrl"`
+			Printer   string `json:"printer"`
+			Copies    int    `json:"copies"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid JSON body"})
+			return
+		}
+		if req.Copies <= 0 {
+			req.Copies = 1
+		}
+
+		var imgBytes []byte
+		if req.ImageData != "" {
+			raw := req.ImageData
+			if idx := strings.Index(raw, ","); idx >= 0 {
+				raw = raw[idx+1:]
+			}
+			decoded, err := base64.StdEncoding.DecodeString(raw)
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "invalid base64 imageData"})
+				return
+			}
+			imgBytes = decoded
+		} else if req.ImageURL != "" {
+			resp, err := http.Get(req.ImageURL)
+			if err != nil || resp.StatusCode >= 400 {
+				w.WriteHeader(http.StatusBadGateway)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "failed to fetch imageUrl"})
+				return
+			}
+			defer resp.Body.Close()
+			imgBytes, err = io.ReadAll(resp.Body)
+			if err != nil {
+				w.WriteHeader(http.StatusBadGateway)
+				_ = json.NewEncoder(w).Encode(map[string]any{"error": "failed to read imageUrl body"})
+				return
+			}
+		} else {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": "imageData or imageUrl is required"})
+			return
+		}
+
+		tmpFile, err := os.CreateTemp("", "photobooth-print-*.jpg")
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+			return
+		}
+		tmpPath := tmpFile.Name()
+		defer os.Remove(tmpPath)
+		if _, err := tmpFile.Write(imgBytes); err != nil {
+			_ = tmpFile.Close()
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error()})
+			return
+		}
+		_ = tmpFile.Close()
+
+		args := []string{"-n", fmt.Sprintf("%d", req.Copies)}
+		if req.Printer != "" {
+			args = append(args, "-d", req.Printer)
+		}
+		args = append(args, tmpPath)
+
+		out, err := exec.Command("lp", args...).CombinedOutput()
+		if err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": string(out), "details": err.Error()})
+			return
+		}
+		log.Printf("[local-print] Printed %d copy/copies via %q", req.Copies, req.Printer)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "output": strings.TrimSpace(string(out))})
 	})
 
 	// Manual pull endpoint: return the latest image file in WatchDir for recovery when SSE photo-ready is missed
@@ -866,6 +954,9 @@ func relaunchInTerminalIfNeeded() {
 }
 
 func main() {
+	if exePath, err := os.Executable(); err == nil {
+		_ = os.Chdir(filepath.Dir(exePath))
+	}
 	initConsole()
 	relaunchInTerminalIfNeeded()
 	serverURL := flag.String("server", envOrDefault("SERVER_URL", ""), "Optional photobooth cloud backend base URL")
@@ -943,13 +1034,9 @@ func main() {
 	fmt.Printf("  %s[3] Simulasi Kamera HP%s\n", ansiRose, ansiReset)
 	fmt.Printf("      Buka di HP      : %s%s%s://%s:%s%s\n\n", ansiBold, ansiCyan, scheme, localIP, cfg.SimPort, ansiReset)
 	if cfg.EnablePrint {
-		wsDisplay := cfg.PrintWSURL
-		if wsDisplay == "" {
-			wsDisplay = derivePrintWSURL(cfg.ServerURL)
-		}
-		fmt.Printf("  %s[4] Printer Agent (Auto-Print)%s\n", ansiGreen, ansiReset)
+		fmt.Printf("  %s[4] Printer Agent (Direct LAN)%s\n", ansiGreen, ansiReset)
 		fmt.Printf("      Status          : %sAKTIF%s\n", ansiGreen+ansiBold, ansiReset)
-		fmt.Printf("      WebSocket URL   : %s%s%s\n", ansiCyan, wsDisplay, ansiReset)
+		fmt.Printf("      Direct Print    : %s%s%s://%s:%s/api/print%s\n", ansiBold, ansiCyan, scheme, localIP, cfg.SimPort, ansiReset)
 		fmt.Printf("      Default Printer : %s%s%s\n", ansiBold, cfg.PrinterName, ansiReset)
 		if cfg.PrintDryRun {
 			fmt.Printf("      Mode            : %sDRY-RUN (Simulasi)%s\n", ansiYellow, ansiReset)
@@ -963,10 +1050,8 @@ func main() {
 
 	go startMinimalFTPServer(cfg, localIP)
 	go startSimulatorServer(cfg, localIP, hub, seen, &mu, client)
-	if cfg.EnablePrint && cfg.PrintToken != "" {
+	if cfg.EnablePrint && cfg.PrintWSURL != "" && cfg.PrintToken != "" {
 		go runPrintAgent(&cfg)
-	} else if cfg.EnablePrint && cfg.PrintToken == "" {
-		log.Printf("[photobooth-agent] Printer Agent aktif tetapi PRINT_AGENT_TOKEN kosong — skip koneksi printer.")
 	}
 
 	// Seed existing files so old photos are not re-uploaded on startup

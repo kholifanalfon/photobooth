@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -93,6 +94,113 @@ func handlePrintSimFile(w http.ResponseWriter, r *http.Request) {
 func handlePrintSimPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(printSimHTML))
+}
+
+func setLocalCORS(w http.ResponseWriter) {
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+}
+
+func handleLocalPrinters(defaultPrinter string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		setLocalCORS(w)
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"printers":       listWindowsPrinters(defaultPrinter),
+			"defaultPrinter": defaultPrinter,
+		})
+	}
+}
+
+func handleLocalPrint(defaultPrinter string, dryRun bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		setLocalCORS(w)
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var req struct {
+			ImageDataURL string `json:"imageDataUrl"`
+			PrinterName  string `json:"printerName"`
+			PaperSize    string `json:"paperSize"`
+			Copies       int    `json:"copies"`
+			Orientation  string `json:"orientation"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 25<<20)).Decode(&req); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": "Invalid JSON payload"})
+			return
+		}
+
+		printer := strings.TrimSpace(req.PrinterName)
+		if printer == "" {
+			printer = defaultPrinter
+		}
+		paperSize := strings.TrimSpace(req.PaperSize)
+		if paperSize == "" {
+			paperSize = "4R"
+		}
+		copies := req.Copies
+		if copies < 1 {
+			copies = 1
+		}
+		orientation := strings.TrimSpace(req.Orientation)
+		if orientation == "" {
+			orientation = "portrait"
+		}
+
+		data, ext, err := decodeImageDataURL(req.ImageDataURL)
+		if err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+
+		jobID := fmt.Sprintf("local-%d", time.Now().UnixMilli())
+		if dryRun || runtime.GOOS != "windows" {
+			_, _ = saveSimulatedPrint(jobID, printer, paperSize, copies, orientation, data, ext)
+		}
+
+		tmpFile := filepath.Join(os.TempDir(), fmt.Sprintf("photobooth_%d.%s", time.Now().UnixNano(), ext))
+		if err := os.WriteFile(tmpFile, data, 0o600); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+		defer os.Remove(tmpFile)
+
+		if err := printImageOnWindows(tmpFile, printer, paperSize, copies, orientation, dryRun); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusInternalServerError)
+			_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"success":     true,
+			"jobId":       jobID,
+			"status":      "COMPLETED",
+			"printerName": printer,
+			"paperSize":   paperSize,
+			"copies":      copies,
+			"orientation": orientation,
+			"message":     "Printed via local photobooth-agent",
+		})
+	}
 }
 
 const printSimHTML = `<!doctype html>
