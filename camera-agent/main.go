@@ -597,6 +597,9 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 	})
 
 	// Direct LAN SSE stream (0 ms cloud latency!)
+	mux.HandleFunc("/print-sim", handlePrintSimPage)
+	mux.HandleFunc("/api/print-sim/jobs", handlePrintSimJobs)
+	mux.HandleFunc("/print-sim/files/", handlePrintSimFile)
 	mux.HandleFunc("/events", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-cache, no-transform")
@@ -951,6 +954,7 @@ func main() {
 		if cfg.PrintDryRun {
 			fmt.Printf("      Mode            : %sDRY-RUN (Simulasi)%s\n", ansiYellow, ansiReset)
 		}
+		fmt.Printf("      Simulasi Web    : %s%s%s://%s:%s/print-sim%s\n", ansiBold, ansiCyan, scheme, localIP, cfg.SimPort, ansiReset)
 		fmt.Println()
 	}
 

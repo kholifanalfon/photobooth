@@ -334,6 +334,14 @@ func runPrintAgent(cfg *Config) {
 				}
 				defer os.Remove(tmpFile)
 
+				if cfg.PrintDryRun || runtime.GOOS != "windows" {
+					if saved, sErr := saveSimulatedPrint(job.JobID, printer, paper, numCopies, orient, data, ext); sErr != nil {
+						log.Printf("[print-agent] Warning: failed to save simulated print: %v", sErr)
+					} else {
+						log.Printf("[print-agent] Simulated print saved: %s (lihat di /print-sim)", saved.Filename)
+					}
+				}
+
 				if err := printImageOnWindows(tmpFile, printer, paper, numCopies, orient, cfg.PrintDryRun); err != nil {
 					log.Printf("[print-agent] Job %s FAILED: %v", job.JobID, err)
 					sendAck("FAILED", err.Error())
