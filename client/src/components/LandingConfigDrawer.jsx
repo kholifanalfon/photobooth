@@ -685,10 +685,10 @@ export default function LandingConfigDrawer({
                       </div>
                     )}
 
-                    {/* Local Camera Agent URL (Direct LAN SSE trigger & HD photo serve) */}
+                    {/* Local Photobooth Agent URL (Direct LAN SSE trigger & HD photo serve) */}
                     <div className="pt-2">
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                        Local Camera Agent URL (Opsional)
+                        Local Photobooth Agent URL (Opsional)
                       </label>
                       <input
                         type="url"
@@ -1301,7 +1301,7 @@ export default function LandingConfigDrawer({
                             {config.printMethod === 'bluetooth'
                               ? (config.bluetoothDeviceName ? `Web Bluetooth (${config.bluetoothDeviceName})` : 'Web Bluetooth: Siap Dipasangkan')
                               : config.printMethod === 'agent'
-                              ? (agentStatus.connected ? `Print Agent Online (${config.printerName || 'EPSON L3251 Series'})` : 'Print Agent: Menunggu Koneksi Windows')
+                              ? (agentStatus.connected ? `Photobooth Agent Online (${config.printerName || 'EPSON L3250 Series'})` : 'Photobooth Agent: Menunggu Koneksi')
                               : config.printMethod === 'browser'
                               ? 'Dialog Browser: window.print()'
                               : 'Kiosk Silent: Siap Mencetak (/api/print)'}
@@ -1398,19 +1398,19 @@ export default function LandingConfigDrawer({
                         </button>
                       </div>
 
-                      {/* Windows Print Agent Config Card (Epson L3251) */}
+                      {/* Photobooth Agent (Printer Auto-Print) Config Card */}
                       {config.printMethod === 'agent' && (
                         <div className="p-3 bg-emerald-50/60 border border-emerald-200 rounded-xl space-y-2.5 animate-fade-in">
                           <div className="flex items-center justify-between gap-2">
                             <div>
                               <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
                                 <Printer size={13} className="text-emerald-600" />
-                                <span>Windows Print Agent (Epson L3251)</span>
+                                <span>Photobooth Agent (Auto-Print)</span>
                               </div>
                               <div className="text-[10px] text-emerald-700/90 mt-0.5">
                                 {agentStatus.connected
-                                  ? `Terhubung ke ${agentStatus.agentName || 'Windows Agent'}`
-                                  : 'Offline — Jalankan start-printer.bat di laptop Windows'}
+                                  ? `Terhubung ke ${agentStatus.agentName || 'Photobooth Agent'}`
+                                  : 'Offline — Jalankan photobooth-agent dengan opsi Printer Agent aktif'}
                               </div>
                             </div>
                             <div className="flex items-center gap-1.5">

@@ -57,21 +57,21 @@ func runInteractiveTUI(cfg *Config) {
 	reader := bufio.NewReader(os.Stdin)
 	fmt.Print("\033[2J\033[H")
 	fmt.Printf("%s%s╭────────────────────────────────────────────────────╮%s\n", ansiCyan, ansiBold, ansiReset)
-	fmt.Printf("%s%s│%s   %s● PHOTOBOOTH CAMERA AGENT%s  %sSetup Wizard%s          %s%s│%s\n", ansiCyan, ansiBold, ansiReset, ansiBold, ansiReset, ansiDim, ansiReset, ansiCyan, ansiBold, ansiReset)
+	fmt.Printf("%s%s│%s   %s● PHOTOBOOTH AGENT%s  %sSetup Wizard%s               %s%s│%s\n", ansiCyan, ansiBold, ansiReset, ansiBold, ansiReset, ansiDim, ansiReset, ansiCyan, ansiBold, ansiReset)
 	fmt.Printf("%s%s╰────────────────────────────────────────────────────╯%s\n\n", ansiCyan, ansiBold, ansiReset)
 	fmt.Printf("  %sTekan Enter untuk menggunakan nilai default.%s\n\n", ansiDim, ansiReset)
 
-	cfg.SimPort = promptValue(reader, 1, 3, "Port Agent / Simulasi Kamera", cfg.SimPort, false)
-	cfg.WatchDir = promptValue(reader, 2, 3, "Watch Folder", cfg.WatchDir, false)
-	httpsAns := strings.ToLower(promptValue(reader, 3, 3, "Gunakan HTTPS di IP lokal? (y/n)", "n", false))
+	cfg.SimPort = promptValue(reader, 1, 4, "Port Agent / Simulasi Kamera", cfg.SimPort, false)
+	cfg.WatchDir = promptValue(reader, 2, 4, "Watch Folder", cfg.WatchDir, false)
+	httpsAns := strings.ToLower(promptValue(reader, 3, 4, "Gunakan HTTPS di IP lokal? (y/n)", "n", false))
 	cfg.UseHTTPS = httpsAns == "y" || httpsAns == "yes" || httpsAns == "ya"
 	if cfg.UseHTTPS {
-		cfg.TLSCert = promptValue(reader, 3, 3, "Path file TLS Cert (.pem)", cfg.TLSCert, false)
-		cfg.TLSKey = promptValue(reader, 3, 3, "Path file TLS Key (.pem)", cfg.TLSKey, false)
+		cfg.TLSCert = promptValue(reader, 3, 4, "Path file TLS Cert (.pem)", cfg.TLSCert, false)
+		cfg.TLSKey = promptValue(reader, 3, 4, "Path file TLS Key (.pem)", cfg.TLSKey, false)
 		_, cErr := os.Stat(cfg.TLSCert)
 		_, kErr := os.Stat(cfg.TLSKey)
 		if cErr == nil && kErr == nil {
-			repAns := strings.ToLower(promptValue(reader, 3, 3, "Sertifikat sudah ada. Replace & generate ulang? (y/n)", "n", false))
+			repAns := strings.ToLower(promptValue(reader, 3, 4, "Sertifikat sudah ada. Replace & generate ulang? (y/n)", "n", false))
 			if repAns == "y" || repAns == "yes" || repAns == "ya" {
 				_ = os.Remove(cfg.TLSCert)
 				_ = os.Remove(cfg.TLSKey)
@@ -81,19 +81,53 @@ func runInteractiveTUI(cfg *Config) {
 			}
 		}
 	}
+	printAns := strings.ToLower(promptValue(reader, 4, 4, "Aktifkan Printer Agent (Auto-Print)? (y/n)", "n", false))
+	cfg.EnablePrint = printAns == "y" || printAns == "yes" || printAns == "ya"
+	if cfg.EnablePrint {
+		defaultWS := cfg.PrintWSURL
+		if defaultWS == "" {
+			defaultWS = derivePrintWSURL(cfg.ServerURL)
+		}
+		if defaultWS == "" {
+			defaultWS = "ws://127.0.0.1:3001/ws/print-agent"
+		}
+		cfg.PrintWSURL = promptValue(reader, 4, 4, "WebSocket URL Printer Agent", defaultWS, false)
+		cfg.PrintToken = promptValue(reader, 4, 4, "Print Agent Token (PRINT_AGENT_TOKEN)", cfg.PrintToken, false)
+		cfg.PrinterName = promptValue(reader, 4, 4, "Nama Default Printer", cfg.PrinterName, true)
+		if cfg.PrinterName == "" {
+			cfg.PrinterName = "EPSON L3250 Series"
+		}
+		cfg.PrintAgentName = promptValue(reader, 4, 4, "Nama Identitas Agent", cfg.PrintAgentName, true)
+		if strings.HasPrefix(strings.ToLower(cfg.PrintWSURL), "wss://") {
+			caAns := promptValue(reader, 4, 4, "Path CA Cert untuk self-signed WSS (opsional)", cfg.PrintCA, true)
+			cfg.PrintCA = caAns
+			if cfg.PrintCA == "" {
+				insecAns := strings.ToLower(promptValue(reader, 4, 4, "Skip verifikasi TLS untuk IP lokal? (y/n)", "n", true))
+				cfg.PrintTLSInsecure = insecAns == "y" || insecAns == "yes" || insecAns == "ya"
+			}
+		}
+	}
 	fmt.Println()
 }
 
 type Config struct {
-	ServerURL    string
-	AgentKey     string
-	EventID      string
-	WatchDir     string
-	SimPort      string
-	UseHTTPS     bool
-	TLSCert      string
-	TLSKey       string
-	PollInterval time.Duration
+	ServerURL        string
+	AgentKey         string
+	EventID          string
+	WatchDir         string
+	SimPort          string
+	UseHTTPS         bool
+	TLSCert          string
+	TLSKey           string
+	PollInterval     time.Duration
+	EnablePrint      bool
+	PrintWSURL       string
+	PrintToken       string
+	PrinterName      string
+	PrintAgentName   string
+	PrintCA          string
+	PrintTLSInsecure bool
+	PrintDryRun      bool
 }
 
 type triggerPayload struct {
@@ -155,17 +189,48 @@ func envOrDefault(key, fallback string) string {
 	return fallback
 }
 
+func isPrivateLANIPv4(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	return ip[0] == 192 && ip[1] == 168 ||
+		ip[0] == 10 ||
+		(ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31)
+}
+
 func getLocalIP() string {
+	// 1. Prefer the outbound default-route IP (no packet is actually sent for UDP Dial)
+	if conn, err := net.Dial("udp4", "8.8.8.8:80"); err == nil {
+		defer conn.Close()
+		if addr, ok := conn.LocalAddr().(*net.UDPAddr); ok {
+			if ip4 := addr.IP.To4(); ip4 != nil && !ip4.IsLoopback() && !ip4.IsLinkLocalUnicast() {
+				return ip4.String()
+			}
+		}
+	}
+
+	// 2. Fallback: scan interfaces, skipping loopback and link-local (169.254.x.x)
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return "127.0.0.1"
 	}
+	var fallback string
 	for _, addr := range addrs {
-		if ipNet, ok := addr.(*net.IPNet); ok && !ipNet.IP.IsLoopback() {
-			if ip4 := ipNet.IP.To4(); ip4 != nil {
+		ipNet, ok := addr.(*net.IPNet)
+		if !ok || ipNet.IP.IsLoopback() || ipNet.IP.IsLinkLocalUnicast() {
+			continue
+		}
+		if ip4 := ipNet.IP.To4(); ip4 != nil {
+			if isPrivateLANIPv4(ip4) {
 				return ip4.String()
 			}
+			if fallback == "" {
+				fallback = ip4.String()
+			}
 		}
+	}
+	if fallback != "" {
+		return fallback
 	}
 	return "127.0.0.1"
 }
@@ -798,29 +863,46 @@ func relaunchInTerminalIfNeeded() {
 }
 
 func main() {
+	initConsole()
 	relaunchInTerminalIfNeeded()
 	serverURL := flag.String("server", envOrDefault("SERVER_URL", ""), "Optional photobooth cloud backend base URL")
 	agentKey := flag.String("key", envOrDefault("CAMERA_AGENT_KEY", ""), "Shared x-agent-key secret")
 	eventID := flag.String("event", envOrDefault("EVENT_ID", "default"), "Target eventId")
 	watchDir := flag.String("watch", envOrDefault("WATCH_DIR", "./tether-inbox"), "Local folder to watch for incoming photos")
 	simPort := flag.String("sim-port", envOrDefault("SIM_PORT", "8088"), "Port for mobile browser camera simulator")
-	useHTTPS := flag.Bool("https", false, "Serve camera-agent over HTTPS using local TLS cert/key")
+	useHTTPS := flag.Bool("https", false, "Serve photobooth-agent over HTTPS using local TLS cert/key")
 	tlsCert := flag.String("cert", envOrDefault("TLS_CERT", "./cert.pem"), "Path to TLS certificate file (.pem)")
 	tlsKey := flag.String("key-file", envOrDefault("TLS_KEY", "./key.pem"), "Path to TLS private key file (.pem)")
+	enablePrint := flag.Bool("print", false, "Enable integrated printer agent (auto-print)")
+	printWSURL := flag.String("print-ws", envOrDefault("SERVER_WS_URL", ""), "WebSocket URL for printer agent (default: derived from -server)")
+	printToken := flag.String("print-token", envOrDefault("PRINT_AGENT_TOKEN", ""), "Shared PRINT_AGENT_TOKEN secret")
+	printerName := flag.String("printer", envOrDefault("DEFAULT_PRINTER_NAME", "EPSON L3250 Series"), "Default Windows printer name")
+	printAgentName := flag.String("agent-name", envOrDefault("AGENT_NAME", ""), "Printer agent display name (default: hostname)")
+	printCA := flag.String("print-ca", envOrDefault("PRINT_CA_CERT", ""), "Optional CA cert (.pem) for self-signed WSS")
+	printTLSInsecure := flag.Bool("print-tls-insecure", false, "Skip TLS verification for local IP WSS")
+	printDryRun := flag.Bool("print-dry-run", false, "Simulate silent printing without sending to printer")
 	noPrompt := flag.Bool("no-prompt", false, "Skip interactive TUI setup wizard")
 	pollMs := flag.Int("poll-ms", 250, "Folder poll interval in milliseconds")
 	flag.Parse()
 
 	cfg := Config{
-		ServerURL:    strings.TrimRight(*serverURL, "/"),
-		AgentKey:     *agentKey,
-		EventID:      *eventID,
-		WatchDir:     *watchDir,
-		SimPort:      *simPort,
-		UseHTTPS:     *useHTTPS,
-		TLSCert:      *tlsCert,
-		TLSKey:       *tlsKey,
-		PollInterval: time.Duration(*pollMs) * time.Millisecond,
+		ServerURL:        strings.TrimRight(*serverURL, "/"),
+		AgentKey:         *agentKey,
+		EventID:          *eventID,
+		WatchDir:         *watchDir,
+		SimPort:          *simPort,
+		UseHTTPS:         *useHTTPS,
+		TLSCert:          *tlsCert,
+		TLSKey:           *tlsKey,
+		PollInterval:     time.Duration(*pollMs) * time.Millisecond,
+		EnablePrint:      *enablePrint,
+		PrintWSURL:       strings.TrimSpace(*printWSURL),
+		PrintToken:       strings.TrimSpace(*printToken),
+		PrinterName:      strings.TrimSpace(*printerName),
+		PrintAgentName:   strings.TrimSpace(*printAgentName),
+		PrintCA:          strings.TrimSpace(*printCA),
+		PrintTLSInsecure: *printTLSInsecure,
+		PrintDryRun:      *printDryRun,
 	}
 
 	if !*noPrompt && flag.NFlag() == 0 {
@@ -828,7 +910,7 @@ func main() {
 	}
 
 	if err := os.MkdirAll(cfg.WatchDir, 0o755); err != nil {
-		log.Fatalf("[camera-agent] failed to create watch dir %q: %v", cfg.WatchDir, err)
+		log.Fatalf("[photobooth-agent] failed to create watch dir %q: %v", cfg.WatchDir, err)
 	}
 
 	localIP := getLocalIP()
@@ -837,7 +919,7 @@ func main() {
 
 	fmt.Print("\033[2J\033[H")
 	fmt.Printf("%s%s╭────────────────────────────────────────────────────╮%s\n", ansiGreen, ansiBold, ansiReset)
-	fmt.Printf("%s%s│%s   %s● CAMERA AGENT AKTIF%s  %sDual-Path Capture%s          %s%s│%s\n", ansiGreen, ansiBold, ansiReset, ansiBold, ansiReset, ansiDim, ansiReset, ansiGreen, ansiBold, ansiReset)
+	fmt.Printf("%s%s│%s   %s● PHOTOBOOTH AGENT AKTIF%s  %sCamera & Printer%s       %s%s│%s\n", ansiGreen, ansiBold, ansiReset, ansiBold, ansiReset, ansiDim, ansiReset, ansiGreen, ansiBold, ansiReset)
 	fmt.Printf("%s%s╰────────────────────────────────────────────────────╯%s\n", ansiGreen, ansiBold, ansiReset)
 	fmt.Printf("  %sAgent Local IP     :%s %s%s%s\n", ansiDim, ansiReset, ansiBold, localIP, ansiReset)
 	fmt.Printf("  %sPort               :%s %s\n", ansiDim, ansiReset, cfg.SimPort)
@@ -857,12 +939,31 @@ func main() {
 	fmt.Printf("      Target / Auto   : Only JPEG  |  Auto FTP : On\n\n")
 	fmt.Printf("  %s[3] Simulasi Kamera HP%s\n", ansiRose, ansiReset)
 	fmt.Printf("      Buka di HP      : %s%s%s://%s:%s%s\n\n", ansiBold, ansiCyan, scheme, localIP, cfg.SimPort, ansiReset)
+	if cfg.EnablePrint {
+		wsDisplay := cfg.PrintWSURL
+		if wsDisplay == "" {
+			wsDisplay = derivePrintWSURL(cfg.ServerURL)
+		}
+		fmt.Printf("  %s[4] Printer Agent (Auto-Print)%s\n", ansiGreen, ansiReset)
+		fmt.Printf("      Status          : %sAKTIF%s\n", ansiGreen+ansiBold, ansiReset)
+		fmt.Printf("      WebSocket URL   : %s%s%s\n", ansiCyan, wsDisplay, ansiReset)
+		fmt.Printf("      Default Printer : %s%s%s\n", ansiBold, cfg.PrinterName, ansiReset)
+		if cfg.PrintDryRun {
+			fmt.Printf("      Mode            : %sDRY-RUN (Simulasi)%s\n", ansiYellow, ansiReset)
+		}
+		fmt.Println()
+	}
 
 	seen := make(map[string]bool)
 	var mu sync.Mutex
 
 	go startMinimalFTPServer(cfg, localIP)
 	go startSimulatorServer(cfg, localIP, hub, seen, &mu, client)
+	if cfg.EnablePrint && cfg.PrintToken != "" {
+		go runPrintAgent(&cfg)
+	} else if cfg.EnablePrint && cfg.PrintToken == "" {
+		log.Printf("[photobooth-agent] Printer Agent aktif tetapi PRINT_AGENT_TOKEN kosong — skip koneksi printer.")
+	}
 
 	// Seed existing files so old photos are not re-uploaded on startup
 	if entries, err := os.ReadDir(cfg.WatchDir); err == nil {
