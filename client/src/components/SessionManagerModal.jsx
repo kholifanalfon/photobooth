@@ -531,14 +531,21 @@ export default function SessionManagerModal({
         return;
       }
 
-      // 3. Server Kiosk /api/print endpoint
+      // 3. Direct Local Photobooth Agent or Server Kiosk /api/print endpoint
       setPrintStatus(
         printJobs.length > 1 || totalSheetsToPrint > 1
           ? `Mengirim perintah cetak (${totalSheetsToPrint} lembar)...`
           : 'Mengirim perintah cetak...'
       );
       printProgressInfoRef.current = { currentSheet: 1, totalSheets: printJobs.length };
-      const printEndpoint = resolveApiUrl('/api/print');
+      let localAgentBase = '';
+      try {
+        localAgentBase = (window.localStorage.getItem('photobooth:localAgentUrl') || '').trim().replace(/\/+$/, '');
+      } catch {}
+      const useDirectLocalPrint = printMethod === 'agent' && Boolean(localAgentBase);
+      const printEndpoint = useDirectLocalPrint
+        ? `${localAgentBase}/api/print`
+        : resolveApiUrl('/api/print');
       for (let i = 0; i < printJobs.length; i++) {
         const job = printJobs[i];
         if (printCancelRef.current) {
@@ -550,9 +557,13 @@ export default function SessionManagerModal({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             sessionId: targetSession.id,
+            printMethod,
             copies: job.copies,
             imageUrl: job.url,
-            printerName
+            imageDataUrl: job.url,
+            printerName,
+            paperSize: printerConfig.paperSize || '4R',
+            orientation: printerConfig.printOrientation || 'portrait'
           })
         });
 
