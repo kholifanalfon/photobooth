@@ -8,6 +8,7 @@ import sessionRoutes from './routes/sessionRoutes.js';
 import printRoutes from './routes/printRoutes.js';
 import configRoutes from './routes/configRoutes.js';
 import eventRoutes from './routes/eventRoutes.js';
+import cameraTetherRoutes from './routes/cameraTetherRoutes.js';
 import { prisma } from './db.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -114,6 +115,29 @@ app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+app.get('/api/health/db', async (req, res) => {
+  if (!process.env.DATABASE_URL) {
+    return res.status(200).json({
+      ready: false,
+      error: 'DATABASE_URL belum dikonfigurasi',
+      timestamp: new Date().toISOString()
+    });
+  }
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    return res.status(200).json({
+      ready: true,
+      timestamp: new Date().toISOString()
+    });
+  } catch (err) {
+    return res.status(200).json({
+      ready: false,
+      error: err?.message || 'Tidak dapat terhubung ke database',
+      timestamp: new Date().toISOString()
+    });
+  }
+});
+
 // Admin settings route alias for backward compatibility and fast config bootstrapping
 app.get('/api/admin/settings', async (req, res) => {
   res.set({
@@ -157,6 +181,7 @@ app.use('/api/sessions', sessionRoutes);
 app.use('/api/print', printRoutes);
 app.use('/api/config', configRoutes);
 app.use('/api/events', eventRoutes);
+app.use('/api/camera', cameraTetherRoutes);
 
 // Client production bundle integration (SPA static serving)
 const clientDistDir = path.join(__dirname, '../../client/dist');

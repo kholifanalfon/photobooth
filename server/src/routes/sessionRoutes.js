@@ -133,6 +133,8 @@ router.get('/', async (req, res) => {
         photoCount: dbs.photoCount || 1,
         frameTemplate: dbs.frameTemplate || 'custom',
         frameColor: dbs.frameColor || '#FFFFFF',
+        templateConfig: dbs.templateConfig || null,
+        renderMetadata: dbs.templateConfig?.renderMetadata || null,
         photos: [],
         compositeUrl: null,
         printJobs: dbs.printJobs || []
@@ -162,6 +164,8 @@ router.get('/', async (req, res) => {
           photoCount: memSession.photoCount || 1,
           frameTemplate: memSession.frameTemplate || 'custom',
           frameColor: memSession.frameColor || '#FFFFFF',
+          templateConfig: memSession.templateConfig || null,
+          renderMetadata: memSession.renderMetadata || memSession.templateConfig?.renderMetadata || null,
           photos: [],
           compositeUrl: null,
           printJobs: []
@@ -201,6 +205,7 @@ router.get('/', async (req, res) => {
           status: 'COMPLETED',
           photoCount: 1,
           frameTemplate: 'custom',
+          renderMetadata: null,
           photos: [],
           compositeUrl: null,
           printJobs: []
@@ -313,11 +318,11 @@ router.get('/:id', async (req, res) => {
 router.delete('/:id', async (req, res) => {
   try {
     const { id } = req.params;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+    const targetDbId = isUuid ? id.toLowerCase() : stringToUuid(id);
     let session;
     try {
       if (process.env.DATABASE_URL) {
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-        const targetDbId = isUuid ? id.toLowerCase() : stringToUuid(id);
         // Cascade delete records from PostgreSQL store
         await prisma.printJob.deleteMany({ where: { sessionId: targetDbId } }).catch(() => {});
         await prisma.capturedPhoto.deleteMany({ where: { sessionId: targetDbId } }).catch(() => {});
@@ -349,9 +354,11 @@ router.delete('/:id', async (req, res) => {
     session.status = 'PURGED';
     session.purgedAt = new Date().toISOString();
     memorySessions.delete(id);
+    memorySessions.delete(targetDbId);
 
     // Delete local photo files from uploads/photos and uploads
     const safeId = String(id).replace(/[^a-zA-Z0-9_-]/g, '');
+    const safeDbId = String(targetDbId).replace(/[^a-zA-Z0-9_-]/g, '');
     const prefix = `photo_${safeId}_`;
     const photoboothPrefix = `photobooth_${safeId}`;
 
@@ -359,7 +366,7 @@ router.delete('/:id', async (req, res) => {
     const searchDirs = [photosDir, uploadsDir];
 
     for (const dir of searchDirs) {
-      if (fs.existsSync(dir) && safeId) {
+      if (fs.existsSync(dir) && (safeId || safeDbId)) {
         try {
           const files = await fs.promises.readdir(dir);
           for (const file of files) {
@@ -367,7 +374,8 @@ router.delete('/:id', async (req, res) => {
               file.startsWith(prefix) ||
               file.startsWith(photoboothPrefix) ||
               file === id ||
-              file.includes(safeId)
+              (safeId && file.includes(safeId)) ||
+              (safeDbId && file.includes(safeDbId))
             ) {
               await fs.promises.unlink(path.join(dir, file)).catch(() => {});
               deletedFilesCount++;
@@ -438,6 +446,65 @@ router.delete('/photo/:filename', async (req, res) => {
     }
 
     return res.json({ success: true, deleted, filename });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// PATCH /api/sessions/:id/metadata - Save non-destructive filter/crop metadata
+router.patch('/:id/metadata', async (req, res) => {
+  try {
+    const rawId = req.params.id;
+    const {
+      filter,
+      slotTransforms,
+      photoOrder,
+      frameId,
+      frameUrl,
+      layerMode,
+      frameColor,
+      canvasWidth,
+      canvasHeight,
+      slots
+    } = req.body || {};
+    const metadata = {
+      ...(filter !== undefined ? { filter } : {}),
+      ...(slotTransforms !== undefined ? { slotTransforms } : {}),
+      ...(photoOrder !== undefined ? { photoOrder } : {}),
+      ...(frameId !== undefined ? { frameId } : {}),
+      ...(frameUrl !== undefined ? { frameUrl } : {}),
+      ...(layerMode !== undefined ? { layerMode } : {}),
+      ...(frameColor !== undefined ? { frameColor } : {}),
+      ...(canvasWidth !== undefined ? { canvasWidth } : {}),
+      ...(canvasHeight !== undefined ? { canvasHeight } : {}),
+      ...(slots !== undefined ? { slots } : {}),
+      updatedAt: new Date().toISOString()
+    };
+
+    if (!process.env.DATABASE_URL) {
+      return res.status(503).json({ error: 'Database tidak terkonfigurasi (DATABASE_URL kosong)' });
+    }
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawId);
+    const validSessionId = isUuid ? rawId.toLowerCase() : stringToUuid(rawId);
+    const existing = await prisma.boothSession.findUnique({
+      where: { id: validSessionId },
+      select: { id: true, templateConfig: true }
+    });
+    if (!existing) {
+      return res.status(404).json({ error: 'Sesi tidak ditemukan di database' });
+    }
+
+    const prevConfig =
+      existing.templateConfig && typeof existing.templateConfig === 'object'
+        ? existing.templateConfig
+        : {};
+    const nextConfig = { ...prevConfig, renderMetadata: { ...(prevConfig.renderMetadata || {}), ...metadata } };
+    await prisma.boothSession.update({
+      where: { id: validSessionId },
+      data: { templateConfig: nextConfig }
+    });
+    return res.json({ success: true, sessionId: validSessionId, metadata: nextConfig.renderMetadata });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }

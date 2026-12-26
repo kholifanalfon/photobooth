@@ -353,6 +353,24 @@ router.post('/upload', async (req, res) => {
     const filename = `photo_${safeSessionId}_${tag}${ext}`;
     const filepath = path.join(photosDir, filename);
 
+    await fs.promises.mkdir(photosDir, { recursive: true });
+    // Replace any previous composite or same pose result for this session (max 1 per session/pose)
+    if (isComposite || (poseIndex !== undefined && poseIndex !== null)) {
+      const prefix = isComposite
+        ? `photo_${safeSessionId}_composite_`
+        : `photo_${safeSessionId}_pose_${poseIndex}_`;
+      const existingFiles = await fs.promises.readdir(photosDir).catch(() => []);
+      await Promise.all(
+        existingFiles
+          .filter((f) => f.startsWith(prefix) && f !== filename)
+          .map((f) => fs.promises.unlink(path.join(photosDir, f)).catch(() => {}))
+      );
+      if (process.env.DATABASE_URL) {
+        await prisma.capturedPhoto.deleteMany({
+          where: { filePath: { contains: prefix } }
+        }).catch(() => {});
+      }
+    }
     await fs.promises.writeFile(filepath, Buffer.from(base64Data, 'base64'));
 
     const host = process.env.PUBLIC_HOST_URL || (req.headers.host ? `http://${req.headers.host}` : 'http://localhost:3001');

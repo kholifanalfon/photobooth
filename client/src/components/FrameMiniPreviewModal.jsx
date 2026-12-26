@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, Camera, RotateCcw, Loader2, Trash2 } from 'lucide-react';
 import { composePhotosToFrame } from '../utils/canvasCompositor.js';
+import { resolveSlotsPhotoMapping } from '../constants/framePresets.js';
 
 /**
  * 3-State Preview Modal (Kosong / Parsial / Selesai) accessible directly
@@ -13,6 +14,7 @@ export default function FrameMiniPreviewModal({
   capturedPhotos = [],
   totalPhotos = 1,
   layoutConfig = null,
+  pendingSlotIndices = [],
   onRetakeLastPose,
   onResetAll
 }) {
@@ -123,17 +125,49 @@ export default function FrameMiniPreviewModal({
 
             {/* Preview Canvas / Image */}
             <div className="flex-1 min-h-0 bg-slate-50 p-4 flex items-center justify-center overflow-hidden relative">
-              {isComposing ? (
-                <div className="flex flex-col items-center justify-center gap-2 text-slate-500 py-12">
-                  <Loader2 size={28} className="animate-spin text-rose-500" />
-                  <p className="text-xs font-medium">Menyusun preview frame...</p>
+              {previewUrl || frameUrl ? (
+                <div className="relative flex items-center justify-center">
+                  <img
+                    src={previewUrl || frameUrl}
+                    alt={title}
+                    className="max-h-[65vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-md border border-slate-200/80 bg-white"
+                  />
+                  {Array.isArray(layoutConfig?.customFrame?.slots) && pendingSlotIndices.length > 0 && (() => {
+                    const slots = layoutConfig.customFrame.slots;
+                    const { slotPhotoIndices } = resolveSlotsPhotoMapping(slots);
+                    const fw = layoutConfig.customFrame.width || layoutConfig.customFrame.canvasWidth || 1;
+                    const fh = layoutConfig.customFrame.height || layoutConfig.customFrame.canvasHeight || 1;
+                    return slots.map((slot, slotIdx) => {
+                      const poseIdx = slotPhotoIndices[slotIdx] ?? slotIdx;
+                      if (!pendingSlotIndices.includes(poseIdx)) return null;
+                      const isNorm = slot.x <= 1 && slot.y <= 1 && slot.width <= 1 && slot.height <= 1;
+                      const rightPct = isNorm
+                        ? (1 - (slot.x + slot.width)) * 100
+                        : (1 - (slot.x + slot.width) / fw) * 100;
+                      const bottomPct = isNorm
+                        ? (1 - (slot.y + slot.height)) * 100
+                        : (1 - (slot.y + slot.height) / fh) * 100;
+                      return (
+                        <div
+                          key={slotIdx}
+                          style={{ right: `calc(${rightPct}% + 5px)`, bottom: `calc(${bottomPct}% + 5px)` }}
+                          className="absolute overflow-hidden flex items-center gap-1 pl-1.5 pr-2 py-0.5 rounded-full bg-black/65 border border-white/25 text-white text-[9px] font-semibold tracking-wider shadow-[0_4px_12px_rgba(0,0,0,0.35)] backdrop-blur-md pointer-events-none select-none"
+                        >
+                          <Loader2 size={9} strokeWidth={2.5} className="animate-spin text-white shrink-0" />
+                          <span>HD</span>
+                          <span className="absolute inset-x-0 bottom-0 h-[1.5px] bg-gradient-to-r from-white/0 via-white/80 to-white/0 animate-pulse" />
+                        </div>
+                      );
+                    });
+                  })()}
                 </div>
-              ) : previewUrl ? (
-                <img
-                  src={previewUrl}
-                  alt={title}
-                  className="max-h-[65vh] max-w-full w-auto h-auto object-contain rounded-xl shadow-md border border-slate-200/80 bg-white"
-                />
+              ) : isComposing ? (
+                <div className="relative w-48 h-72 rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center">
+                  <div className="absolute bottom-2 right-2 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/75 text-white text-[11px] font-medium shadow-md backdrop-blur-sm">
+                    <Loader2 size={12} className="animate-spin text-rose-400" />
+                    <span>Menyusun...</span>
+                  </div>
+                </div>
               ) : (
                 <div className="flex flex-col items-center justify-center gap-2 text-slate-400 py-12">
                   <Camera size={32} />

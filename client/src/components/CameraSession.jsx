@@ -5,6 +5,7 @@ import FrameMiniPreviewModal from './FrameMiniPreviewModal.jsx';
 import { audioFx } from '../utils/audioEffects.js';
 import { FRAME_CONFIGS, calculateCenterCrop, loadImage } from '../utils/canvasCompositor.js';
 import { resolveSlotsPhotoMapping } from '../constants/framePresets.js';
+import { resolveApiUrl } from '../utils/apiConfig.js';
 import {
   clampCropValue,
   getPointerDistance,
@@ -15,6 +16,7 @@ import {
 export default function CameraSession({
   layoutConfig,
   countdownDuration = 3,
+  eventId = 'default',
   onComplete,
   onCancel
 }) {
@@ -23,6 +25,7 @@ export default function CameraSession({
   const intervalRef = useRef(null);
   const timeoutRef = useRef(null);
   const capturedPhotosRef = useRef([]);
+  const tetherShotMapRef = useRef(new Map());
 
   const [currentPose, setCurrentPose] = useState(0);
   const [capturedPhotos, setCapturedPhotos] = useState([]);
@@ -49,6 +52,9 @@ export default function CameraSession({
   const [reviewCrop, setReviewCrop] = useState({ offsetX: 0, offsetY: 0, zoom: 1 });
   const [isMiniPreviewOpen, setIsMiniPreviewOpen] = useState(false);
   const [isCameraPickerOpen, setIsCameraPickerOpen] = useState(false);
+  const [pendingHdCount, setPendingHdCount] = useState(0);
+  const [isWaitingHd, setIsWaitingHd] = useState(false);
+  const cropMetadataRef = useRef([]);
   const reviewDragRef = useRef(null);
   const reviewPointersRef = useRef(new Map());
   const reviewPinchRef = useRef(null);
@@ -432,6 +438,8 @@ export default function CameraSession({
 
   const handleAcceptPhoto = async () => {
     if (!poseReviewPhoto) return;
+    const slotIdx = capturedPhotosRef.current.length;
+    cropMetadataRef.current[slotIdx] = { ...reviewCrop };
     const finalPhoto = await bakeReviewCrop(poseReviewPhoto, reviewCrop);
     const nextPhotos = [...capturedPhotosRef.current, finalPhoto];
     capturedPhotosRef.current = nextPhotos;
@@ -440,6 +448,10 @@ export default function CameraSession({
     setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
 
     if (nextPhotos.length >= totalPhotos) {
+      if (tetherShotMapRef.current.size > 0) {
+        setIsWaitingHd(true);
+        return;
+      }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
@@ -464,11 +476,135 @@ export default function CameraSession({
 
   const handleResetAllPhotos = () => {
     capturedPhotosRef.current = [];
+    tetherShotMapRef.current.clear();
+    setPendingHdCount(0);
     setCapturedPhotos([]);
     setPoseReviewPhoto(null);
     setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
     setCurrentPose(0);
   };
+
+  // Dual-Path Capture SSE Listener (Direct LAN agent when configured, else server /api/camera/stream)
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+    let localAgent = '';
+    try {
+      localAgent = (window.localStorage.getItem('photobooth:localAgentUrl') || '').trim().replace(/\/+$/, '');
+    } catch {}
+    const streamUrl = localAgent
+      ? `${localAgent}/events`
+      : resolveApiUrl(`/api/camera/stream?eventId=${encodeURIComponent(eventId || 'default')}`);
+    console.log('[CameraSession] Connecting SSE:', streamUrl);
+    const es = new EventSource(streamUrl);
+    es.onopen = () => console.log('[CameraSession] SSE connected:', streamUrl);
+    es.onerror = (err) => console.warn('[CameraSession] SSE error:', streamUrl, err);
+
+    es.addEventListener('timer-started', (evt) => {
+      try {
+        const data = JSON.parse(evt.data);
+        const seconds = Number(data?.seconds) || 0;
+        if (seconds <= 0) return;
+        let remaining = seconds;
+        setCountdown(remaining);
+        audioFx.playCountdownBeep?.(false);
+        const timerId = setInterval(() => {
+          remaining -= 1;
+          if (remaining <= 0) {
+            clearInterval(timerId);
+            setCountdown(null);
+          } else {
+            setCountdown(remaining);
+            audioFx.playCountdownBeep?.(false);
+          }
+        }, 1000);
+      } catch {
+        // Ignore malformed SSE payload
+      }
+    });
+
+    es.addEventListener('shutter-triggered', (evt) => {
+      try {
+        const data = JSON.parse(evt.data);
+        const shotId = data?.shotId;
+        if (!shotId) return;
+
+        // Instant visual + audio shutter feedback
+        audioFx.playShutter?.();
+        setIsFlashing(true);
+        setTimeout(() => setIsFlashing(false), 180);
+
+        // Capture optimistic snapshot from live <video>
+        const video = videoRef.current;
+        let snapshotDataUrl = null;
+        if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+          const canvas = document.createElement('canvas');
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            if (isMirrored) {
+              ctx.translate(canvas.width, 0);
+              ctx.scale(-1, 1);
+            }
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            snapshotDataUrl = canvas.toDataURL('image/jpeg', 0.85);
+          }
+        }
+
+        if (snapshotDataUrl && capturedPhotosRef.current.length < totalPhotos) {
+          // Track pending HD shot so handleAcceptPhoto waits with loading overlay if needed
+          tetherShotMapRef.current.set(shotId, capturedPhotosRef.current.length);
+          setPendingHdCount(tetherShotMapRef.current.size);
+          // Route to the normal pose review / crop flow just like clicking the shutter button
+          setPoseReviewPhoto(snapshotDataUrl);
+          setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
+        }
+      } catch {
+        // Ignore malformed SSE payload
+      }
+    });
+
+    es.addEventListener('photo-ready', (evt) => {
+      try {
+        const data = JSON.parse(evt.data);
+        const shotId = data?.shotId;
+        const hdUrl = data?.filename && localAgent
+          ? `${localAgent}/photos/${encodeURIComponent(data.filename)}`
+          : (data?.url ? resolveApiUrl(data.url) : null);
+        if (!hdUrl) return;
+
+        if (shotId && tetherShotMapRef.current.has(shotId)) {
+          const slotIdx = tetherShotMapRef.current.get(shotId);
+          tetherShotMapRef.current.delete(shotId);
+          setPendingHdCount(tetherShotMapRef.current.size);
+
+          const nextPhotos = [...capturedPhotosRef.current];
+          if (slotIdx >= 0 && slotIdx < nextPhotos.length) {
+            nextPhotos[slotIdx] = hdUrl;
+            capturedPhotosRef.current = nextPhotos;
+            setCapturedPhotos(nextPhotos);
+          } else {
+            // Shot is still on the Pose Review screen — upgrade it in place immediately
+            setPoseReviewPhoto(hdUrl);
+          }
+          if (nextPhotos.length >= totalPhotos && tetherShotMapRef.current.size === 0) {
+            if (typeof onComplete === 'function') {
+              onComplete(nextPhotos);
+            }
+          }
+        } else {
+          // Smooth in-place HD upgrade: replace the image immediately without resetting crop/zoom
+          setPoseReviewPhoto(hdUrl);
+        }
+      } catch {
+        // Ignore malformed SSE payload
+      }
+    });
+
+    return () => {
+      es.close();
+    };
+  }, [eventId, totalPhotos, isMirrored, onComplete]);
 
   const triggerCaptureSequence = () => {
     if (countdown !== null || poseReviewPhoto) return;
@@ -525,6 +661,27 @@ export default function CameraSession({
         data-testid="camera-viewfinder"
         className="relative w-full h-[100dvh] bg-black overflow-hidden flex flex-col justify-between"
       >
+        {/* Waiting for HD photo overlay before entering PreviewResult */}
+        {isWaitingHd && (
+          <div className="absolute inset-0 z-50 bg-black/85 backdrop-blur-md flex flex-col items-center justify-center gap-3 text-white p-6 text-center">
+            <Loader2 className="w-10 h-10 animate-spin text-rose-500" />
+            <h3 className="text-base font-bold">Menunggu foto HD dari kamera...</h3>
+            <p className="text-xs text-white/70 max-w-xs">
+              Menyinkronkan foto resolusi tinggi dengan posisi crop Anda sebelum membuka preview filter.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setIsWaitingHd(false);
+                if (typeof onComplete === 'function') onComplete(capturedPhotosRef.current);
+              }}
+              className="mt-2 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer"
+            >
+              Lanjut Pakai Preview Sementara
+            </button>
+          </div>
+        )}
+
         {/* Screen Flash Overlay */}
         {isFlashing && <div className="absolute inset-0 bg-white z-50 pointer-events-none" />}
 
@@ -946,6 +1103,16 @@ export default function CameraSession({
                       {capturedPhotos.length}
                     </span>
                   )}
+                  {pendingHdCount > 0 && (
+                    <span
+                      title={`Mengunduh ${pendingHdCount} foto HD...`}
+                      className="absolute bottom-1 left-1 overflow-hidden flex items-center gap-1 pl-1.5 pr-2 py-0.5 rounded-full bg-black/65 border border-white/25 text-white text-[9px] font-semibold tracking-wide shadow-[0_4px_12px_rgba(0,0,0,0.35)] backdrop-blur-md select-none"
+                    >
+                      <Loader2 size={10} strokeWidth={2.5} className="animate-spin text-white shrink-0" />
+                      HD
+                      <span className="absolute inset-x-0 bottom-0 h-[1.5px] bg-gradient-to-r from-white/0 via-white/80 to-white/0 animate-pulse" />
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
@@ -971,6 +1138,7 @@ export default function CameraSession({
         capturedPhotos={capturedPhotos}
         totalPhotos={totalPhotos}
         layoutConfig={layoutConfig}
+        pendingSlotIndices={Array.from(tetherShotMapRef.current.values())}
         onRetakeLastPose={handleRetakeLastPose}
         onResetAll={handleResetAllPhotos}
       />

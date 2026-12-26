@@ -52,6 +52,26 @@ export default function PreviewResult({
   const [selectedFilter, setSelectedFilter] = useState('original');
   const [slotTransforms, setSlotTransforms] = useState({});
   const [isCropEditorOpen, setIsCropEditorOpen] = useState(true);
+  const [isSaved, setIsSaved] = useState(false);
+  const [showSavedBadge, setShowSavedBadge] = useState(false);
+  const savedBadgeTimerRef = useRef(null);
+
+  const normalizeDownloadUrl = (raw) => {
+    if (!raw || typeof window === 'undefined') return raw;
+    try {
+      const parsed = new URL(raw, window.location.origin);
+      if (
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+      ) {
+        return `${window.location.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+      return raw;
+    } catch {
+      return raw;
+    }
+  };
   const [activeCropSlot, setActiveCropSlot] = useState(null);
   const [photoOrder, setPhotoOrder] = useState(() => (Array.isArray(photos) ? photos.map((_, idx) => idx) : []));
 
@@ -198,9 +218,36 @@ export default function PreviewResult({
     };
   }, [photos, photoOrder, layoutConfig, selectedFilter, slotTransforms]);
 
-  // Auto-save session results (composite full frame + individual poses) to backend & database
+  // Build non-destructive metadata payload for PATCH /api/sessions/:id/metadata
+  const buildMetadataPayload = () => {
+    const cw = Number(layoutConfig?.customFrame?.width) || Number(layoutConfig?.customFrame?.canvasWidth) || 1200;
+    const ch = Number(layoutConfig?.customFrame?.height) || Number(layoutConfig?.customFrame?.canvasHeight) || 1800;
+    return {
+      filter: selectedFilter,
+      slotTransforms,
+      photoOrder,
+      frameId: layoutConfig?.customFrame?.id || null,
+      frameUrl: layoutConfig?.customFrame?.imageUrl || layoutConfig?.customFrame?.overlayUrl || null,
+      layerMode: layoutConfig?.customFrame?.layerMode || 'background',
+      frameColor: layoutConfig?.palette?.hex || layoutConfig?.frameColor || '#FFFFFF',
+      canvasWidth: cw,
+      canvasHeight: ch,
+      slots: Array.isArray(layoutConfig?.customFrame?.slots)
+        ? layoutConfig.customFrame.slots.map((s) => ({
+            x: (s.x / cw) * 100,
+            y: (s.y / ch) * 100,
+            width: (s.width / cw) * 100,
+            height: (s.height / ch) * 100,
+            radius: s.radius || 0
+          }))
+        : undefined
+    };
+  };
+
+  // Disabled: saving is now triggered manually via the "Simpan" button
   useEffect(() => {
-    if (!compositeUrl || !photos || photos.length === 0 || hasAutoSavedRef.current) return;
+    return;
+    if (!photos || photos.length === 0 || hasAutoSavedRef.current) return;
     hasAutoSavedRef.current = true;
 
     setIsUploading(true);
@@ -216,37 +263,34 @@ export default function PreviewResult({
       };
 
       try {
-        // 1. Upload composite full frame
-        const compRes = await fetch(uploadEndpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64: compositeUrl,
-            sessionId: activeSessionId,
-            ...sessionMeta,
-            isComposite: true
-          })
-        });
+        // Upload only original pose photos (HD from camera when URL, or data URI) to server & database in parallel
+        const toDataUrl = async (src) => {
+          if (!src || typeof src !== 'string') return '';
+          if (src.startsWith('data:image/')) return src;
+          const res = await fetch(src);
+          if (!res.ok) throw new Error(`Failed to fetch HD photo (${res.status})`);
+          const blob = await res.blob();
+          return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(reader.result);
+            reader.onerror = () => reject(new Error('Failed to read HD photo blob'));
+            reader.readAsDataURL(blob);
+          });
+        };
 
-        if (compRes.ok) {
-          const compData = await compRes.json();
-          if (isMountedRef.current) {
-            if (compData.qrCodeDataUri) setQrCodeDataUri(compData.qrCodeDataUri);
-            if (compData.downloadUrl) setDownloadUrl(compData.downloadUrl);
-          }
-        }
-
-        // 2. Upload pose photos to server & database in parallel for optimal speed
         const uploadedPoseUrls = {};
         await Promise.all(
           photos.map(async (poseImg, i) => {
             if (!poseImg) return;
             try {
+              const rawSrc = typeof poseImg === 'string' ? poseImg : (poseImg.url || poseImg.dataUrl || '');
+              const imageBase64 = await toDataUrl(rawSrc);
+              if (!imageBase64) return;
               const poseRes = await fetch(uploadEndpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  imageBase64: typeof poseImg === 'string' ? poseImg : (poseImg.url || poseImg.dataUrl || ''),
+                  imageBase64,
                   sessionId: activeSessionId,
                   ...sessionMeta,
                   poseIndex: i + 1,
@@ -270,6 +314,16 @@ export default function PreviewResult({
         if (isMountedRef.current) {
           setRawPhotoUrls(uploadedPoseUrls);
         }
+
+        // Trigger 1x metadata update immediately after image uploads finish
+        if (activeSessionId) {
+          const metaEndpoint = resolveApiUrl(`/api/sessions/${encodeURIComponent(activeSessionId)}/metadata`, apiBaseUrl);
+          await fetch(metaEndpoint, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(buildMetadataPayload())
+          }).catch(() => {});
+        }
       } catch (err) {
         if (typeof console !== 'undefined' && console.warn) {
           console.warn('Failed to auto-save session to backend:', err);
@@ -283,6 +337,140 @@ export default function PreviewResult({
 
     autoSaveSession();
   }, [compositeUrl, photos, sessionId, apiBaseUrl]);
+
+  // Manual save handler: uploads composite frame + original pose photos + renderMetadata
+  const handleSaveSession = async () => {
+    if (!compositeUrl || !photos || photos.length === 0 || isUploading) return;
+    setIsUploading(true);
+    setUploadError(false);
+
+    const activeSessionId = sessionId || `session_${Date.now()}`;
+    const uploadEndpoint = resolveApiUrl('/api/photos/upload', apiBaseUrl);
+    const sessionMeta = {
+      eventId: eventId || null,
+      frameTemplate: layoutConfig?.id || 'custom',
+      photoCount: photos.length
+    };
+
+    try {
+      // 1. Upload composite full frame (replaces any previous composite for this session)
+      const compRes = await fetch(uploadEndpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64: compositeUrl,
+          sessionId: activeSessionId,
+          ...sessionMeta,
+          isComposite: true
+        })
+      });
+      if (compRes.ok) {
+        const compData = await compRes.json();
+        if (isMountedRef.current) {
+          const rawUrl = compData.downloadUrl || '';
+          const normUrl = normalizeDownloadUrl(rawUrl);
+          if (normUrl) setDownloadUrl(normUrl);
+          if (compData.qrCodeDataUri && normUrl === rawUrl) {
+            setQrCodeDataUri(compData.qrCodeDataUri);
+          } else if (normUrl) {
+            const qrRes = await fetch(resolveApiUrl('/api/photos/qr-generate', apiBaseUrl), {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ url: normUrl })
+            }).catch(() => null);
+            if (qrRes?.ok) {
+              const qrJson = await qrRes.json();
+              if (qrJson?.qrCodeDataUri) setQrCodeDataUri(qrJson.qrCodeDataUri);
+            }
+          }
+        }
+      }
+
+      // 2. Upload original pose photos
+      const toDataUrl = async (src) => {
+        if (!src || typeof src !== 'string') return '';
+        if (src.startsWith('data:image/')) return src;
+        const res = await fetch(src);
+        if (!res.ok) throw new Error(`Failed to fetch photo (${res.status})`);
+        const blob = await res.blob();
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Failed to read photo blob'));
+          reader.readAsDataURL(blob);
+        });
+      };
+
+      const uploadedPoseUrls = {};
+      await Promise.all(
+        photos.map(async (poseImg, i) => {
+          if (!poseImg) return;
+          try {
+            const rawSrc = typeof poseImg === 'string' ? poseImg : (poseImg.url || poseImg.dataUrl || '');
+            const imageBase64 = await toDataUrl(rawSrc);
+            if (!imageBase64) return;
+            const poseRes = await fetch(uploadEndpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                imageBase64,
+                sessionId: activeSessionId,
+                ...sessionMeta,
+                poseIndex: i + 1,
+                isComposite: false
+              })
+            });
+            if (poseRes.ok) {
+              const poseData = await poseRes.json();
+              if (poseData?.rawUrl || poseData?.relativeUrl) {
+                uploadedPoseUrls[i] = resolveApiUrl(poseData.relativeUrl || poseData.rawUrl, apiBaseUrl);
+              }
+            }
+          } catch (pErr) {
+            console.warn(`Failed to upload pose ${i + 1}:`, pErr);
+          }
+        })
+      );
+
+      if (isMountedRef.current) {
+        setRawPhotoUrls(uploadedPoseUrls);
+      }
+
+      // 3. Persist renderMetadata to database
+      await fetch(
+        resolveApiUrl(`/api/sessions/${encodeURIComponent(activeSessionId)}/metadata`, apiBaseUrl),
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildMetadataPayload())
+        }
+      ).catch(() => {});
+
+      hasAutoSavedRef.current = true;
+      if (isMountedRef.current) {
+        setIsSaved(true);
+        setShowSavedBadge(true);
+        if (savedBadgeTimerRef.current) clearTimeout(savedBadgeTimerRef.current);
+        savedBadgeTimerRef.current = setTimeout(() => {
+          if (isMountedRef.current) setShowSavedBadge(false);
+        }, 2500);
+      }
+    } catch (err) {
+      console.error('Failed to save session:', err);
+      if (isMountedRef.current) {
+        setUploadError(true);
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsUploading(false);
+      }
+    }
+  };
+
+  // Mark unsaved whenever user changes filter, crop, or photo order
+  useEffect(() => {
+    setIsSaved(false);
+  }, [selectedFilter, slotTransforms, photoOrder]);
 
   // Read autoPrint config from localStorage or prop once composite is ready and upload has finished
   useEffect(() => {
@@ -320,7 +508,11 @@ export default function PreviewResult({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             imageBase64: targetUrl,
-            sessionId: sessionId || undefined
+            sessionId: sessionId || undefined,
+            eventId: eventId || null,
+            frameTemplate: layoutConfig?.id || 'custom',
+            photoCount: Array.isArray(photos) ? photos.length : 1,
+            isComposite: true
           })
         });
 
@@ -1162,6 +1354,10 @@ export default function PreviewResult({
           <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3">
           {Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
             const thumbSrc = orderedPhotos[0];
+            const thumbTransform = slotTransforms[0] || { offsetX: 0, offsetY: 0, zoom: 1 };
+            const thumbZoom = thumbTransform.zoom || 1;
+            const thumbTranslateX = -(thumbTransform.offsetX || 0) * ((thumbZoom - 1) / (2 * thumbZoom)) * 100;
+            const thumbTranslateY = -(thumbTransform.offsetY || 0) * ((thumbZoom - 1) / (2 * thumbZoom)) * 100;
             const hasCustomEdits = Object.keys(slotTransforms).length > 0 || photoOrder.some((v, i) => v !== i);
             return (
               <div className="w-full shrink-0">
@@ -1194,7 +1390,11 @@ export default function PreviewResult({
                               src={thumbSrc}
                               alt={preset.label}
                               className="w-full h-full object-cover"
-                              style={{ filter: preset.ctxFilter }}
+                              style={{
+                                filter: preset.ctxFilter,
+                                transformOrigin: 'center center',
+                                transform: `scale(${thumbZoom}) translate(${thumbTranslateX}%, ${thumbTranslateY}%)`
+                              }}
                             />
                           ) : (
                             <div className="w-full h-full bg-slate-200" />
@@ -1297,7 +1497,15 @@ export default function PreviewResult({
                 <div
                   tabIndex={0}
                   aria-label={`Area crop Foto ${safeSlotIdx + 1}`}
-                  className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-100 border border-slate-300 shrink-0 touch-none cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  style={{
+                    aspectRatio: (() => {
+                      const s = layoutConfig?.customFrame?.slots?.[safeSlotIdx];
+                      const sw = Number(s?.width) > 0 ? Number(s.width) : 4;
+                      const sh = Number(s?.height) > 0 ? Number(s.height) : 3;
+                      return `${sw} / ${sh}`;
+                    })()
+                  }}
+                  className="relative w-full rounded-xl overflow-hidden bg-slate-100 border border-slate-300 shrink-0 touch-none cursor-grab active:cursor-grabbing focus:outline-none focus:ring-2 focus:ring-rose-500"
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1529,8 +1737,24 @@ export default function PreviewResult({
 
             <div className="flex flex-col gap-2">
               <button
+                onClick={handleSaveSession}
+                disabled={isUploading || !compositeUrl}
+                type="button"
+                className={`whitespace-nowrap py-2.5 px-3 font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98 ${
+                  showSavedBadge
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-white hover:bg-slate-50 text-slate-800 border border-slate-300'
+                }`}
+              >
+                {isUploading ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : null}
+                <span>{isUploading ? 'Menyimpan...' : showSavedBadge ? 'Tersimpan ✓' : 'Simpan'}</span>
+              </button>
+
+              <button
                 onClick={handlePrintButtonClick}
-                disabled={isPrintDisabled}
+                disabled={isPrintDisabled || !isSaved}
                 type="button"
                 className="whitespace-nowrap py-2.5 px-3 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98"
               >
@@ -1546,7 +1770,7 @@ export default function PreviewResult({
 
               <button
                 onClick={handleDownloadQr}
-                disabled={isPrintDisabled}
+                disabled={isPrintDisabled || !isSaved}
                 type="button"
                 className="whitespace-nowrap py-2.5 px-3 bg-rose-600 hover:bg-rose-700 disabled:bg-rose-300 text-white font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98"
               >

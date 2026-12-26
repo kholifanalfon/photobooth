@@ -117,6 +117,13 @@ export default function LandingConfigDrawer({
   const [isLoadingServerMedia, setIsLoadingServerMedia] = useState(false);
   const [isDeletingMedia, setIsDeletingMedia] = useState(false);
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState(null);
+  const [localAgentUrl, setLocalAgentUrl] = useState(() => {
+    try {
+      return typeof window !== 'undefined' ? (window.localStorage.getItem('photobooth:localAgentUrl') || '') : '';
+    } catch {
+      return '';
+    }
+  });
 
   // Custom Frame & Slot Mapping States
   const [selectedFrameIndex, setSelectedFrameIndex] = useState(0);
@@ -129,6 +136,7 @@ export default function LandingConfigDrawer({
   const [placeholderLayerMode, setPlaceholderLayerMode] = useState("under");
   const [agentStatus, setAgentStatus] = useState({ connected: false, agentName: null, printers: [] });
   const [isLoadingAgentStatus, setIsLoadingAgentStatus] = useState(false);
+  const [dbStatus, setDbStatus] = useState({ ready: false, checking: false, error: null });
   const frameInputRef = useRef(null);
 
   const getApiBase = () => {
@@ -194,10 +202,31 @@ export default function LandingConfigDrawer({
     }
   };
 
+  const fetchDbStatus = async () => {
+    setDbStatus((prev) => ({ ...prev, checking: true }));
+    try {
+      const endpoint = resolveApiUrl("/api/health/db", getApiBase());
+      const res = await fetch(endpoint);
+      if (res.ok) {
+        const data = await res.json();
+        setDbStatus({
+          ready: Boolean(data.ready),
+          checking: false,
+          error: data.error || null
+        });
+      } else {
+        setDbStatus({ ready: false, checking: false, error: `HTTP ${res.status}` });
+      }
+    } catch (err) {
+      setDbStatus({ ready: false, checking: false, error: err.message || "Gagal menghubungi server" });
+    }
+  };
+
   React.useEffect(() => {
     if (isOpen) {
       fetchServerMedia();
       fetchAgentStatus();
+      fetchDbStatus();
     }
   }, [isOpen]);
 
@@ -550,6 +579,45 @@ export default function LandingConfigDrawer({
                 </button>
               </div>
 
+              {/* Drawer Body Scrollable */}
+              <div className="flex-1 overflow-y-auto">
+              {/* Database Status Strip */}
+              <div className="px-4 py-2 border-b border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      dbStatus.checking
+                        ? 'bg-amber-400 animate-pulse'
+                        : dbStatus.ready
+                          ? 'bg-emerald-500'
+                          : 'bg-rose-500'
+                    }`}
+                  />
+                  <span className="font-semibold text-slate-700 shrink-0">Database:</span>
+                  <span
+                    className={`truncate font-bold ${
+                      dbStatus.checking
+                        ? 'text-amber-600'
+                        : dbStatus.ready
+                          ? 'text-emerald-700'
+                          : 'text-rose-600'
+                    }`}
+                    title={dbStatus.error || undefined}
+                  >
+                    {dbStatus.checking ? 'Mengecek...' : dbStatus.ready ? 'Ready' : 'Offline'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchDbStatus}
+                  disabled={dbStatus.checking}
+                  className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 disabled:opacity-50 cursor-pointer shrink-0"
+                  title="Cek ulang status koneksi database"
+                >
+                  Cek ulang
+                </button>
+              </div>
+
               {/* Quick Go Live Action Banner */}
               <div className="px-4 py-3 bg-gradient-to-r from-rose-500/10 via-pink-500/10 to-amber-500/10 border-b border-rose-100 flex flex-col gap-2.5">
                 {config.isLive ? (
@@ -616,12 +684,32 @@ export default function LandingConfigDrawer({
                         )}
                       </div>
                     )}
+
+                    {/* Local Camera Agent URL (Direct LAN SSE trigger & HD photo serve) */}
+                    <div className="pt-2">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                        Local Camera Agent URL (Opsional)
+                      </label>
+                      <input
+                        type="url"
+                        value={localAgentUrl}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setLocalAgentUrl(val);
+                          try {
+                            window.localStorage.setItem('photobooth:localAgentUrl', val.trim().replace(/\/+$/, ''));
+                          } catch {}
+                        }}
+                        placeholder="http://192.168.1.50:8088"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                      />
+                    </div>
                   </>
                 )}
               </div>
 
               {/* Navigation: 2 Tabs Saja (Media & Tema vs Printer) */}
-              <div className="flex border-b border-slate-200 bg-slate-50/50 px-3 pt-2 gap-1.5">
+              <div className="sticky top-0 z-20 flex border-b border-slate-200 bg-white px-3 pt-2 gap-1.5 shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setActiveTab('media_theme')}
@@ -648,8 +736,8 @@ export default function LandingConfigDrawer({
                 </button>
               </div>
 
-              {/* Drawer Body Scrollable */}
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
+              {/* Tab Content */}
+              <div className="p-4 sm:p-5 space-y-5">
                 {/* TAB 1: MEDIA & TEMA */}
                 {activeTab === 'media_theme' && (
                   <div className="space-y-5">
@@ -1605,6 +1693,7 @@ export default function LandingConfigDrawer({
 
                   </div>
                 )}
+              </div>
               </div>
 
                             {/* Drawer Footer Actions */}

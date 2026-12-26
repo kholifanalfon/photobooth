@@ -33,6 +33,7 @@ import {
 import { resolveApiUrl } from '../utils/apiConfig.js';
 import { bluetoothPrinter } from '../utils/bluetoothPrinter.js';
 import { printWithBrowserDialog } from '../utils/browserPrint.js';
+import { PHOTO_FILTER_PRESETS, composePhotosToFrame } from '../utils/canvasCompositor.js';
 import PrintProgressModal from './PrintProgressModal.jsx';
 
 function formatFileSize(bytes) {
@@ -73,13 +74,13 @@ export default function SessionManagerModal({
   const [errorMessage, setErrorMessage] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterPeriod, setFilterPeriod] = useState('all'); // 'all' | 'today' | 'week'
-  const [selectedEventFilter, setSelectedEventFilter] = useState(activeEventId || '');
+  const [selectedEventFilter, setSelectedEventFilter] = useState('');
 
   useEffect(() => {
-    if (activeEventId) {
-      setSelectedEventFilter(activeEventId);
+    if (isOpen && !selectedEventFilter && activeEventId) {
+      setSelectedEventFilter('');
     }
-  }, [activeEventId]);
+  }, [isOpen, activeEventId]);
   
   // Sub-modal states
   const [previewPhoto, setPreviewPhoto] = useState(null); // active session being previewed
@@ -197,11 +198,13 @@ export default function SessionManagerModal({
     if (!previewPhoto) return [];
     const items = [];
     const compUrl = getCompositeUrl(previewPhoto);
-    if (compUrl) {
+    const meta = previewPhoto?.templateConfig?.renderMetadata || previewPhoto?.renderMetadata;
+    const hasLiveFrame = Boolean(meta?.frameUrl && Array.isArray(meta?.slots) && meta.slots.length > 0);
+    if (compUrl || hasLiveFrame) {
       items.push({
         type: 'composite',
         label: 'Full Frame',
-        url: compUrl,
+        url: compUrl || meta?.frameUrl,
         filename: `composite_${previewPhoto.id ? String(previewPhoto.id).slice(0, 8) : 'session'}.jpg`,
         isComposite: true
       });
@@ -627,14 +630,92 @@ export default function SessionManagerModal({
   };
 
   // Action: Kirim Link QR Ulang
+  const generateCompositeForSession = async (session) => {
+    const meta = session?.templateConfig?.renderMetadata || session?.renderMetadata;
+    const slots = Array.isArray(meta?.slots) ? meta.slots : null;
+    if (!meta?.frameUrl || !slots || slots.length === 0) return null;
+
+    const rawPoses = getRawPoses(session);
+    const orderedUrls = Array.isArray(meta?.photoOrder)
+      ? meta.photoOrder.map((idx) => rawPoses[idx]?.url).filter(Boolean)
+      : rawPoses.map((p) => p?.url).filter(Boolean);
+    if (orderedUrls.length === 0) return null;
+
+    const cw = meta.canvasWidth || 1200;
+    const ch = meta.canvasHeight || 1800;
+    const customFrame = {
+      id: meta.frameId || 'session-frame',
+      imageUrl: resolveApiUrl(meta.frameUrl),
+      canvasWidth: cw,
+      canvasHeight: ch,
+      layerMode: meta.layerMode || 'overlay',
+      slots: slots.map((s, idx) => ({
+        id: idx + 1,
+        x: (s.x / 100) * cw,
+        y: (s.y / 100) * ch,
+        width: (s.width / 100) * cw,
+        height: (s.height / 100) * ch,
+        radius: s.radius || 0
+      }))
+    };
+
+    const res = await composePhotosToFrame(
+      orderedUrls.map((u) => resolveApiUrl(u)),
+      {
+        customFrame,
+        frameColor: meta.frameColor || '#FFFFFF',
+        filterPreset: meta.filter || 'original',
+        slotTransforms: meta.slotTransforms || {}
+      }
+    );
+    if (!res?.dataUrl) return null;
+
+    const uploadRes = await fetch(resolveApiUrl('/api/photos/upload'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        imageBase64: res.dataUrl,
+        sessionId: session.id,
+        eventId: session.eventId || null,
+        frameTemplate: session.frameTemplate || 'custom',
+        photoCount: orderedUrls.length,
+        isComposite: true
+      })
+    });
+    if (!uploadRes.ok) return null;
+    return await uploadRes.json();
+  };
+
+  const normalizeDownloadUrl = (raw) => {
+    if (!raw || typeof window === 'undefined') return raw;
+    try {
+      const parsed = new URL(raw, window.location.origin);
+      if (
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+      ) {
+        return `${window.location.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+      }
+      return raw;
+    } catch {
+      return raw;
+    }
+  };
+
   const handleOpenQr = async (session) => {
     const primaryPhoto = session.photos?.[0];
-    const downloadPageUrl = primaryPhoto?.downloadUrl || resolveApiUrl(`/download/${primaryPhoto?.filename || session.id}`);
-    
+    const existingComposite = getCompositeUrl(session);
+    const existingCompFilename = existingComposite ? existingComposite.split('/').pop() : null;
+    const rawFallbackUrl = existingCompFilename
+      ? resolveApiUrl(`/download/${existingCompFilename}`)
+      : (primaryPhoto?.downloadUrl || resolveApiUrl(`/download/${primaryPhoto?.filename || session.id}`));
+    const fallbackDownloadUrl = normalizeDownloadUrl(rawFallbackUrl);
+
     setQrModalData({
       sessionId: session.id,
-      downloadUrl: downloadPageUrl,
-      filename: primaryPhoto?.filename,
+      downloadUrl: fallbackDownloadUrl,
+      filename: existingCompFilename || primaryPhoto?.filename,
       qrCodeDataUri: null,
       isLoadingQr: true
     });
@@ -644,7 +725,7 @@ export default function SessionManagerModal({
       const res = await fetch(qrEndpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: downloadPageUrl })
+        body: JSON.stringify({ url: fallbackDownloadUrl })
       });
       if (res.ok) {
         const json = await res.json();
@@ -884,9 +965,9 @@ export default function SessionManagerModal({
                         onClick={() => handleOpenPreview(session, 0)}
                         className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-900 border border-slate-700/50 mb-3 cursor-pointer group-hover:border-rose-500/50 transition-all flex items-center justify-center"
                       >
-                        {compositeUrl ? (
+                        {compositeUrl || primaryPhoto?.url ? (
                           <img
-                            src={resolveApiUrl(compositeUrl)}
+                            src={resolveApiUrl(compositeUrl || primaryPhoto?.url)}
                             alt={`Sesi ${session.id}`}
                             className="w-full h-full object-contain group-hover:scale-102 transition-transform duration-200"
                             loading="lazy"
@@ -1052,7 +1133,7 @@ export default function SessionManagerModal({
             role="dialog"
             aria-modal="true"
             aria-label="Preview Foto Resolusi Penuh"
-            className="fixed inset-0 z-60 flex flex-col items-center justify-between h-full h-[100dvh] max-h-[100dvh] w-full bg-slate-50 text-slate-800 p-2.5 sm:p-4 md:p-6 select-none overflow-hidden animate-fade-in"
+            className="fixed inset-0 z-[9999] flex flex-col items-center justify-between h-full h-[100dvh] max-h-[100dvh] w-full bg-slate-50 text-slate-800 p-2.5 sm:p-4 md:p-6 select-none overflow-hidden animate-fade-in"
           >
             {/* 0: Top Header Matching PreviewResult */}
             <div className="w-full max-w-4xl flex items-center justify-between pt-0.5 pb-1 shrink-0">
@@ -1091,7 +1172,7 @@ export default function SessionManagerModal({
                   <img
                     src={activeImageUrl}
                     alt={activePreviewItem?.label || "Hasil Fotomu Siap!"}
-                    className="max-h-full w-auto max-w-[94vw] object-contain rounded-2xl shadow-xl border border-slate-200/80"
+                    className="h-full max-h-full w-auto max-w-[94vw] object-contain block rounded-2xl shadow-xl border border-slate-200/80"
                   />
                 ) : (
                   <div className="py-16 px-6 flex flex-col items-center justify-center text-center text-slate-400 gap-3">
@@ -1198,7 +1279,7 @@ export default function SessionManagerModal({
           role="dialog"
           aria-modal="true"
           aria-label="Pilihan Cetak Foto"
-          className="fixed inset-0 z-70 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-4 animate-fade-in select-none"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-4 animate-fade-in select-none"
           onClick={() => setIsPrintChoiceOpen(false)}
         >
           <div
@@ -1235,9 +1316,16 @@ export default function SessionManagerModal({
               {/* Opsi Kartu Mode Cetak */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {/* Mode: Full Frame */}
-                <button
-                  type="button"
+                <div
+                  role="button"
+                  tabIndex={0}
                   onClick={() => setPrintMode('frame')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setPrintMode('frame');
+                    }
+                  }}
                   className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer relative flex flex-col justify-between ${
                     printMode === 'frame'
                       ? 'border-rose-500 bg-rose-50/70 shadow-sm ring-2 ring-rose-400/30'
@@ -1304,7 +1392,7 @@ export default function SessionManagerModal({
                       </button>
                     </div>
                   </div>
-                </button>
+                </div>
 
                 {/* Mode: Custom (Pilih Lembar) */}
                 <button
@@ -1522,41 +1610,42 @@ export default function SessionManagerModal({
             role="dialog"
             aria-modal="true"
             aria-label="QR Code Link Download"
-            className="fixed inset-0 z-70 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+            className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
             onClick={() => setQrModalData(null)}
           >
             <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
+              initial={{ scale: 0.94, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="bg-slate-900 border border-slate-700/80 rounded-3xl p-6 sm:p-7 max-w-sm w-full text-center relative shadow-2xl"
+              exit={{ scale: 0.94, opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              className="bg-white border border-slate-200/90 rounded-2xl p-6 max-w-sm w-full text-center relative shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 type="button"
                 onClick={() => setQrModalData(null)}
                 aria-label="Tutup"
-                className="absolute top-4 right-4 p-2 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white"
+                className="absolute top-3.5 right-3.5 p-1.5 rounded-full bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
               >
-                <X size={18} />
+                <X size={16} />
               </button>
 
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-500 to-indigo-600 flex items-center justify-center mx-auto mb-3 shadow-lg shadow-purple-500/20">
-                <QrCode size={24} className="text-white" />
+              <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center mx-auto mb-3">
+                <QrCode size={22} className="text-rose-500" />
               </div>
 
-              <h3 className="text-lg font-bold text-white mb-1">
-                Link &amp; QR Download
+              <h3 className="text-base font-extrabold text-slate-900 mb-1">
+                Scan untuk Download
               </h3>
-              <p className="text-xs text-slate-400 mb-4">
-                Scan menggunakan kamera HP untuk mengunduh foto sesi ini secara langsung.
+              <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+                Arahkan kamera HP ke QR code di bawah untuk menyimpan foto sesi ini.
               </p>
 
               {/* QR Image Box */}
-              <div className="p-3 bg-white rounded-2xl inline-block mb-4 shadow-inner">
+              <div className="p-3 bg-white border border-slate-200 rounded-2xl inline-block mb-4 shadow-xs">
                 {qrModalData.isLoadingQr ? (
                   <div className="w-48 h-48 flex flex-col items-center justify-center text-slate-500 gap-2">
-                    <RefreshCw className="animate-spin text-purple-600" size={28} />
+                    <RefreshCw className="animate-spin text-rose-500" size={26} />
                     <span className="text-xs font-semibold">Membuat QR...</span>
                   </div>
                 ) : qrModalData.qrCodeDataUri ? (
@@ -1573,37 +1662,66 @@ export default function SessionManagerModal({
               </div>
 
               {/* Link Input & Copy */}
-              <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-800 border border-slate-700 text-xs mb-4">
-                <input
-                  type="text"
-                  readOnly
-                  value={qrModalData.downloadUrl}
-                  className="bg-transparent text-slate-300 font-mono text-[11px] px-2 flex-1 outline-none select-all truncate"
-                />
-                <button
-                  type="button"
-                  onClick={() => copyToClipboard(qrModalData.downloadUrl)}
-                  className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                    copiedLink
-                      ? 'bg-emerald-500 text-white'
-                      : 'bg-purple-600 hover:bg-purple-500 text-white'
-                  }`}
-                >
-                  {copiedLink ? <Check size={13} /> : <Copy size={13} />}
-                  <span>{copiedLink ? 'Tersalin' : 'Salin'}</span>
-                </button>
-              </div>
+              {(() => {
+                const displayDownloadUrl = (() => {
+                  const raw = qrModalData.downloadUrl || '';
+                  if (!raw || typeof window === 'undefined') return raw;
+                  try {
+                    const parsed = new URL(raw, window.location.origin);
+                    if (
+                      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1') &&
+                      window.location.hostname !== 'localhost' &&
+                      window.location.hostname !== '127.0.0.1'
+                    ) {
+                      return `${window.location.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+                    }
+                    return raw;
+                  } catch {
+                    return raw;
+                  }
+                })();
+                return (
+                  <>
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs mb-3.5">
+                      <input
+                        type="text"
+                        readOnly
+                        value={displayDownloadUrl}
+                        className="bg-transparent text-slate-600 font-mono text-[11px] px-2 flex-1 outline-none select-all truncate"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(displayDownloadUrl)}
+                        className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                          copiedLink
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-rose-500 hover:bg-rose-600 text-white'
+                        }`}
+                      >
+                        {copiedLink ? <Check size={13} /> : <Copy size={13} />}
+                        <span>{copiedLink ? 'Tersalin' : 'Salin'}</span>
+                      </button>
+                    </div>
 
-              {/* External Link */}
-              <a
-                href={qrModalData.downloadUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex items-center justify-center gap-1.5 text-xs text-purple-400 hover:text-purple-300 font-semibold"
-              >
-                <span>Buka Halaman Download</span>
-                <ExternalLink size={13} />
-              </a>
+                    {/* Open in new tab on regular browser, same tab in standalone PWA */}
+                    <a
+                      href={displayDownloadUrl}
+                      target={
+                        typeof window !== 'undefined' &&
+                        (window.matchMedia?.('(display-mode: standalone)').matches ||
+                          window.navigator?.standalone === true)
+                          ? undefined
+                          : '_blank'
+                      }
+                      rel="noreferrer"
+                      className="inline-flex items-center justify-center gap-1.5 text-xs text-slate-600 hover:text-rose-600 font-semibold transition-colors"
+                    >
+                      <span>Buka Halaman Download</span>
+                      <ExternalLink size={13} />
+                    </a>
+                  </>
+                );
+              })()}
             </motion.div>
           </div>
         )}
@@ -1618,7 +1736,7 @@ export default function SessionManagerModal({
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="delete-dialog-title"
-            className="fixed inset-0 z-70 flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
+            className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/85 backdrop-blur-md p-4"
             onClick={() => !isDeleting && setDeleteConfirmSession(null)}
           >
             <motion.div
