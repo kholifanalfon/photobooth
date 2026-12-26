@@ -152,17 +152,7 @@ func printImageOnWindows(filePath, printerName, paperSize string, copies int, or
 		if strings.TrimSpace(printerName) != "" {
 			args = append(args, "-d", strings.TrimSpace(printerName))
 		}
-		args = append(args, "-n", strconv.Itoa(copies), "-o", "fit-to-page")
-		switch strings.ToUpper(strings.TrimSpace(paperSize)) {
-		case "4R":
-			args = append(args, "-o", "media=4x6")
-		case "A4":
-			args = append(args, "-o", "media=A4")
-		}
-		if strings.ToLower(strings.TrimSpace(orientation)) == "landscape" {
-			args = append(args, "-o", "landscape")
-		}
-		args = append(args, filePath)
+		args = append(args, "-n", strconv.Itoa(copies), filePath)
 
 		cmd := exec.Command("lp", args...)
 		var stderr bytes.Buffer
@@ -174,8 +164,8 @@ func printImageOnWindows(filePath, printerName, paperSize string, copies int, or
 			}
 			return fmt.Errorf("cups print error (lp): %s", msg)
 		}
-		log.Printf("[print-agent][%s] Sent to CUPS (lp): printer=%q paper=%s copies=%d orientation=%s",
-			runtime.GOOS, printerName, paperSize, copies, orientation)
+		log.Printf("[print-agent][%s] Sent to CUPS (lp): printer=%q copies=%d",
+			runtime.GOOS, printerName, copies)
 		return nil
 	}
 

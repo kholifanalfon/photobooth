@@ -34,20 +34,7 @@ if (-not $printDoc.PrinterSettings.IsValid) {
 
 $safeCopies = [Math]::Max(1, [Math]::Min(10, $Copies))
 $printDoc.PrinterSettings.Copies = [int16]$safeCopies
-$printDoc.DefaultPageSettings.Landscape = ($Orientation -eq "landscape")
-$printDoc.DefaultPageSettings.Margins = New-Object System.Drawing.Printing.Margins(0, 0, 0, 0)
-
-if ($PaperSize -eq "4R") {
-  $customPaper = New-Object System.Drawing.Printing.PaperSize("4R", 400, 600)
-  $printDoc.DefaultPageSettings.PaperSize = $customPaper
-} elseif ($PaperSize -eq "A4") {
-  foreach ($ps in $printDoc.PrinterSettings.PaperSizes) {
-    if ($ps.Kind -eq [System.Drawing.Printing.PaperKind]::A4) {
-      $printDoc.DefaultPageSettings.PaperSize = $ps
-      break
-    }
-  }
-}
+# Konfigurasi kertas & orientasi mengikuti default driver printer
 
 $img = [System.Drawing.Image]::FromFile($ImagePath)
 
