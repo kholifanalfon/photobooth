@@ -105,8 +105,36 @@ func listWindowsPrinters(defaultPrinter string) []string {
 
 func decodeImageDataURL(imageDataURL string) ([]byte, string, error) {
 	ext := "png"
-	b64 := strings.TrimSpace(imageDataURL)
-	if strings.HasPrefix(strings.ToLower(b64), "data:image/") {
+	trimmed := strings.TrimSpace(imageDataURL)
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") {
+		client := &http.Client{Timeout: 30 * time.Second}
+		resp, err := client.Get(trimmed)
+		if err != nil {
+			return nil, "", fmt.Errorf("download image URL failed: %w", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, "", fmt.Errorf("download image URL returned HTTP %d", resp.StatusCode)
+		}
+		ct := strings.ToLower(resp.Header.Get("Content-Type"))
+		if strings.Contains(ct, "jpeg") || strings.Contains(ct, "jpg") {
+			ext = "jpg"
+		} else if strings.Contains(ct, "webp") {
+			ext = "webp"
+		}
+		var buf bytes.Buffer
+		if _, err := buf.ReadFrom(resp.Body); err != nil {
+			return nil, "", fmt.Errorf("read image URL body failed: %w", err)
+		}
+		if buf.Len() == 0 {
+			return nil, "", fmt.Errorf("downloaded image is empty")
+		}
+		return buf.Bytes(), ext, nil
+	}
+
+	b64 := trimmed
+	if strings.HasPrefix(lower, "data:image/") {
 		if idx := strings.Index(b64, ";base64,"); idx != -1 {
 			mime := strings.ToLower(strings.TrimPrefix(b64[:idx], "data:image/"))
 			if mime == "jpeg" {
