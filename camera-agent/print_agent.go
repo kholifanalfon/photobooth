@@ -64,6 +64,24 @@ func listWindowsPrinters(defaultPrinter string) []string {
 	if defaultPrinter == "" {
 		fallback = []string{"EPSON L3250 Series"}
 	}
+	if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
+		cmd := exec.Command("lpstat", "-a")
+		out, err := cmd.Output()
+		if err != nil {
+			return fallback
+		}
+		var names []string
+		for _, line := range strings.Split(string(out), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) > 0 && fields[0] != "" {
+				names = append(names, fields[0])
+			}
+		}
+		if len(names) == 0 {
+			return fallback
+		}
+		return names
+	}
 	if runtime.GOOS != "windows" {
 		return fallback
 	}
@@ -110,10 +128,60 @@ func decodeImageDataURL(imageDataURL string) ([]byte, string, error) {
 }
 
 func printImageOnWindows(filePath, printerName, paperSize string, copies int, orientation string, dryRun bool) error {
-	if dryRun || runtime.GOOS != "windows" {
-		log.Printf("[print-agent][%s] Simulated silent print: file=%s printer=%q paper=%s copies=%d orientation=%s",
-			map[bool]string{true: "DRY-RUN", false: runtime.GOOS}[dryRun],
+	if dryRun {
+		log.Printf("[print-agent][DRY-RUN] Simulated silent print: file=%s printer=%q paper=%s copies=%d orientation=%s",
 			filePath, printerName, paperSize, copies, orientation)
+		return nil
+	}
+
+	if paperSize == "" {
+		paperSize = "4R"
+	}
+	if copies < 1 {
+		copies = 1
+	}
+	if copies > 10 {
+		copies = 10
+	}
+	if orientation == "" {
+		orientation = "portrait"
+	}
+
+	if runtime.GOOS == "darwin" || runtime.GOOS == "linux" {
+		var args []string
+		if strings.TrimSpace(printerName) != "" {
+			args = append(args, "-d", strings.TrimSpace(printerName))
+		}
+		args = append(args, "-n", strconv.Itoa(copies), "-o", "fit-to-page")
+		switch strings.ToUpper(strings.TrimSpace(paperSize)) {
+		case "4R":
+			args = append(args, "-o", "media=4x6")
+		case "A4":
+			args = append(args, "-o", "media=A4")
+		}
+		if strings.ToLower(strings.TrimSpace(orientation)) == "landscape" {
+			args = append(args, "-o", "landscape")
+		}
+		args = append(args, filePath)
+
+		cmd := exec.Command("lp", args...)
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			msg := strings.TrimSpace(stderr.String())
+			if msg == "" {
+				msg = err.Error()
+			}
+			return fmt.Errorf("cups print error (lp): %s", msg)
+		}
+		log.Printf("[print-agent][%s] Sent to CUPS (lp): printer=%q paper=%s copies=%d orientation=%s",
+			runtime.GOOS, printerName, paperSize, copies, orientation)
+		return nil
+	}
+
+	if runtime.GOOS != "windows" {
+		log.Printf("[print-agent][%s] Simulated silent print: file=%s printer=%q paper=%s copies=%d orientation=%s",
+			runtime.GOOS, filePath, printerName, paperSize, copies, orientation)
 		return nil
 	}
 
@@ -128,16 +196,6 @@ func printImageOnWindows(filePath, printerName, paperSize string, copies int, or
 		return fmt.Errorf("write temp ps1: %w", err)
 	}
 	_ = psFile.Close()
-
-	if paperSize == "" {
-		paperSize = "4R"
-	}
-	if copies < 1 {
-		copies = 1
-	}
-	if orientation == "" {
-		orientation = "portrait"
-	}
 
 	args := []string{
 		"-NoProfile",
