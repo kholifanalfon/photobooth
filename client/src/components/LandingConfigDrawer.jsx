@@ -1462,27 +1462,24 @@ export default function LandingConfigDrawer({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <div>
                               <label className="block text-[10px] font-semibold text-emerald-900 mb-1">
-                                Nama Printer Windows
+                                Pilih Printer
                               </label>
-                              {agentStatus.printers.length > 0 ? (
-                                <select
-                                  value={config.printerName || agentStatus.printers[0]}
-                                  onChange={(e) => onUpdateConfig({ printerName: e.target.value })}
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800"
-                                >
-                                  {agentStatus.printers.map((p) => (
+                              <select
+                                value={config.printerName || (agentStatus.printers[0] || '')}
+                                onChange={(e) => onUpdateConfig({ printerName: e.target.value })}
+                                disabled={agentStatus.printers.length === 0}
+                                className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800 disabled:bg-slate-50 disabled:text-slate-400"
+                              >
+                                {agentStatus.printers.length === 0 ? (
+                                  <option value="">
+                                    {config.printerName ? config.printerName : 'Menunggu daftar printer dari agent...'}
+                                  </option>
+                                ) : (
+                                  agentStatus.printers.map((p) => (
                                     <option key={p} value={p}>{p}</option>
-                                  ))}
-                                </select>
-                              ) : (
-                                <input
-                                  type="text"
-                                  value={config.printerName || 'EPSON L3251 Series'}
-                                  onChange={(e) => onUpdateConfig({ printerName: e.target.value })}
-                                  placeholder="EPSON L3251 Series"
-                                  className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-white text-xs text-slate-800"
-                                />
-                              )}
+                                  ))
+                                )}
+                              </select>
                             </div>
                             <div>
                               <label className="block text-[10px] font-semibold text-emerald-900 mb-1">
