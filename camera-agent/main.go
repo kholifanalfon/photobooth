@@ -78,6 +78,20 @@ func runInteractiveTUI(cfg *Config) {
 
 	httpsAns := strings.ToLower(promptValue(reader, 1, 2, "Gunakan HTTPS di IP lokal? (y/n)", "n", false))
 	cfg.UseHTTPS = httpsAns == "y" || httpsAns == "yes" || httpsAns == "ya"
+	if cfg.UseHTTPS {
+		_, cErr := os.Stat(cfg.TLSCert)
+		_, kErr := os.Stat(cfg.TLSKey)
+		if cErr == nil && kErr == nil {
+			repAns := strings.ToLower(promptValue(reader, 1, 2, "Sertifikat sudah ada. Generate ulang cert.pem? (y/n)", "n", false))
+			if repAns == "y" || repAns == "yes" || repAns == "ya" {
+				_ = os.Remove(cfg.TLSCert)
+				_ = os.Remove(cfg.TLSKey)
+				fmt.Printf("  %s✓ Sertifikat lama dihapus, akan di-generate ulang.%s\n", ansiGreen, ansiReset)
+			} else {
+				fmt.Printf("  %s✓ Menggunakan sertifikat yang sudah ada.%s\n", ansiDim, ansiReset)
+			}
+		}
+	}
 
 	printAns := strings.ToLower(promptValue(reader, 2, 2, "Aktifkan Printer Agent (Auto-Print)? (y/n)", "n", false))
 	cfg.EnablePrint = printAns == "y" || printAns == "yes" || printAns == "ya"
