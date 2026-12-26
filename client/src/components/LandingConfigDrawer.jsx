@@ -185,6 +185,21 @@ export default function LandingConfigDrawer({
   const fetchAgentStatus = async () => {
     setIsLoadingAgentStatus(true);
     try {
+      const localAgentBase = (localAgentUrl || '').trim().replace(/\/+$/, '');
+      if (localAgentBase) {
+        const res = await fetch(`${localAgentBase}/api/printers`);
+        if (res.ok) {
+          const data = await res.json();
+          setAgentStatus({
+            connected: true,
+            agentName: localAgentBase,
+            printers: Array.isArray(data.printers) ? data.printers : []
+          });
+          return;
+        }
+        setAgentStatus({ connected: false, agentName: null, printers: [] });
+        return;
+      }
       const endpoint = resolveApiUrl("/api/print/agent-status", getApiBase());
       const res = await fetch(endpoint);
       if (res.ok) {
@@ -196,6 +211,7 @@ export default function LandingConfigDrawer({
         });
       }
     } catch (err) {
+      setAgentStatus({ connected: false, agentName: null, printers: [] });
       console.warn("Gagal memeriksa status Print Agent:", err);
     } finally {
       setIsLoadingAgentStatus(false);
@@ -487,14 +503,22 @@ export default function LandingConfigDrawer({
     setIsTestingPrint(true);
     setTestPrintStatus(null);
     try {
-      const endpoint = resolveApiUrl('/api/print');
+      const localAgentBase = (localAgentUrl || '').trim().replace(/\/+$/, '');
+      const useDirectLocalPrint = config.printMethod === 'agent' && Boolean(localAgentBase);
+      const endpoint = useDirectLocalPrint
+        ? `${localAgentBase}/api/print`
+        : resolveApiUrl('/api/print');
+      const testImageDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           copies: 1,
-          printerName: config.printerName || 'Default System Printer',
-          sessionId: 'test_kiosk_print'
+          printerName: config.printerName || 'EPSON L3250 Series',
+          paperSize: config.paperSize || '4R',
+          orientation: config.printOrientation || 'portrait',
+          sessionId: 'test_kiosk_print',
+          ...(useDirectLocalPrint ? { imageDataUrl: testImageDataUrl } : {})
         })
       });
 
@@ -504,7 +528,9 @@ export default function LandingConfigDrawer({
 
       setTestPrintStatus({
         type: 'success',
-        message: '✓ Uji cetak berhasil terkirim ke antrean printer!'
+        message: useDirectLocalPrint
+          ? '✓ Uji cetak langsung terkirim ke Photobooth Agent!'
+          : '✓ Uji cetak berhasil terkirim ke antrean printer!'
       });
     } catch (err) {
       setTestPrintStatus({
