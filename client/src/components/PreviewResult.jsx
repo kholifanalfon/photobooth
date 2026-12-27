@@ -106,6 +106,42 @@ export default function PreviewResult({
   const cropViewportRef = useRef(null);
   const wheelStateRef = useRef({ safeSlotIdx: 0, currentTransform: { offsetX: 0, offsetY: 0, zoom: 1 } });
 
+  const applyCoverCropStyle = (imgEl, transform) => {
+    const slotEl = imgEl?.parentElement;
+    if (!imgEl || !slotEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+    const rect = slotEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const natW = imgEl.naturalWidth;
+    const natH = imgEl.naturalHeight;
+    const z = clampCropValue(transform?.zoom ?? 1, 1, 2.5);
+    const baseScale = Math.max(rect.width / natW, rect.height / natH);
+    const drawW = natW * baseScale * z;
+    const drawH = natH * baseScale * z;
+    const maxShiftX = Math.max(0, (drawW - rect.width) / 2);
+    const maxShiftY = Math.max(0, (drawH - rect.height) / 2);
+    const ox = clampCropValue(transform?.offsetX ?? 0, -1, 1);
+    const oy = clampCropValue(transform?.offsetY ?? 0, -1, 1);
+    const tx = -ox * maxShiftX;
+    const ty = -oy * maxShiftY;
+    imgEl.style.width = `${drawW}px`;
+    imgEl.style.height = `${drawH}px`;
+    imgEl.style.maxWidth = 'none';
+    imgEl.style.maxHeight = 'none';
+    imgEl.style.transformOrigin = 'center center';
+    imgEl.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px))`;
+  };
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const imgs = document.querySelectorAll('img[data-crop-slot-idx]');
+    imgs.forEach((imgEl) => {
+      const idx = Number(imgEl.getAttribute('data-crop-slot-idx'));
+      if (!Number.isNaN(idx)) {
+        applyCoverCropStyle(imgEl, slotTransforms[idx] || { offsetX: 0, offsetY: 0, zoom: 1 });
+      }
+    });
+  }, [slotTransforms, activePreviewPoseIndex, isCropEditorOpen]);
+
   useEffect(() => {
     const el = cropViewportRef.current;
     if (!el) return undefined;
@@ -1163,18 +1199,45 @@ export default function PreviewResult({
             }}
           >
             {activeImageUrl ? (
-              <img
-                src={activeImageUrl}
-                alt={activePreviewItem?.label || "Hasil Fotomu Siap"}
-                draggable={false}
-                style={{
-                  filter:
-                    activePreviewItem?.type === 'pose'
-                      ? (PHOTO_FILTER_PRESETS.find((f) => f.id === selectedFilter)?.ctxFilter || 'none')
-                      : 'none'
-                }}
-                className="max-h-full w-auto max-w-full object-contain rounded-xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 bg-white transition-all duration-200 pointer-events-none select-none"
-              />
+              activePreviewItem?.type === 'pose' ? (() => {
+                const poseIdx = Math.max(0, Math.min(orderedPhotos.length - 1, Number(activePreviewItem.poseIndex ?? activePreviewItem.index ?? (activePreviewPoseIndex - 1)) || 0));
+                const slotMeta = layoutConfig?.customFrame?.slots?.[poseIdx];
+                const slotW = Number(slotMeta?.width) > 0 ? Number(slotMeta.width) : 4;
+                const slotH = Number(slotMeta?.height) > 0 ? Number(slotMeta.height) : 3;
+                const poseTransform = slotTransforms[poseIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
+                return (
+                  <div
+                    style={{
+                      aspectRatio: `${slotW} / ${slotH}`,
+                      width: `min(100%, calc((100dvh - 180px) * ${slotW} / ${slotH}))`,
+                      maxHeight: '100%'
+                    }}
+                    className="relative overflow-hidden rounded-xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 bg-black"
+                  >
+                    <img
+                      data-crop-slot-idx={poseIdx}
+                      src={activeImageUrl}
+                      alt={activePreviewItem?.label || `Pose ${poseIdx + 1}`}
+                      draggable={false}
+                      onLoad={(e) => applyCoverCropStyle(e.currentTarget, poseTransform)}
+                      style={{
+                        maxWidth: 'none',
+                        maxHeight: 'none',
+                        filter: PHOTO_FILTER_PRESETS.find((f) => f.id === selectedFilter)?.ctxFilter || 'none'
+                      }}
+                      className="absolute left-1/2 top-1/2 pointer-events-none select-none"
+                    />
+                  </div>
+                );
+              })() : (
+                <img
+                  src={activeImageUrl}
+                  alt={activePreviewItem?.label || "Hasil Fotomu Siap"}
+                  draggable={false}
+                  style={{ filter: 'none' }}
+                  className="max-h-full w-auto max-w-full object-contain rounded-xl shadow-[0_20px_50px_-12px_rgba(15,23,42,0.22)] ring-1 ring-slate-900/5 bg-white transition-all duration-200 pointer-events-none select-none"
+                />
+              )
             ) : uploadError ? (
               <div className="flex flex-col items-center justify-center p-6 text-center animate-fade-in bg-rose-50/70 border border-rose-200 rounded-2xl max-w-sm">
                 <AlertCircle size={36} className="text-rose-600 mb-2" />
@@ -1212,26 +1275,10 @@ export default function PreviewResult({
             const slotW = Number(slotMeta?.width) > 0 ? Number(slotMeta.width) : 4;
             const slotH = Number(slotMeta?.height) > 0 ? Number(slotMeta.height) : 3;
             const activePhotoUrl = orderedPhotos[safeSlotIdx];
-            const clampFocusCrop = (ox, oy, z) => {
-              const imgEl = typeof document !== 'undefined' ? document.querySelector('img[data-focus-crop-img="true"]') : null;
-              const slotEl = imgEl?.parentElement;
-              if (!imgEl || !slotEl || !imgEl.naturalWidth || !imgEl.naturalHeight) {
-                return { offsetX: ox, offsetY: oy };
-              }
-              const slotRect = slotEl.getBoundingClientRect();
-              const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
-              const slotRatio = slotRect.width / Math.max(1, slotRect.height);
-              const baseW = (imgRatio >= slotRatio ? slotRect.height * imgRatio : slotRect.width) + 2;
-              const baseH = (imgRatio >= slotRatio ? slotRect.height : slotRect.width / imgRatio) + 2;
-              const maxShiftX = Math.max(0, (baseW * z - slotRect.width) / 2);
-              const maxShiftY = Math.max(0, (baseH * z - slotRect.height) / 2);
-              const denomX = 0.35 * baseW;
-              const denomY = 0.35 * baseH;
-              return {
-                offsetX: denomX > 0 ? clampCropValue(ox, -maxShiftX / denomX, maxShiftX / denomX) : ox,
-                offsetY: denomY > 0 ? clampCropValue(oy, -maxShiftY / denomY, maxShiftY / denomY) : oy
-              };
-            };
+            const clampFocusCrop = (ox, oy) => ({
+              offsetX: clampCropValue(ox, -1, 1),
+              offsetY: clampCropValue(oy, -1, 1)
+            });
             return (
               <div className="absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-6 gap-3 overflow-hidden">
                 {/* Top Header (aligned to slot frame left/right edges) */}
@@ -1348,30 +1395,16 @@ export default function PreviewResult({
                   {/* Full uncropped photo moving behind the fixed crop window */}
                   <img
                     data-focus-crop-img="true"
+                    data-crop-slot-idx={safeSlotIdx}
                     src={activePhotoUrl}
                     alt={`Focus Crop Slot ${safeSlotIdx + 1}`}
                     draggable={false}
-                    onLoad={(e) => {
-                      const imgEl = e.currentTarget;
-                      const slotEl = imgEl.parentElement;
-                      if (!slotEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
-                      const slotRect = slotEl.getBoundingClientRect();
-                      const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
-                      const slotRatio = slotRect.width / Math.max(1, slotRect.height);
-                      const w = (imgRatio >= slotRatio ? slotRect.height * imgRatio : slotRect.width) + 2;
-                      const h = (imgRatio >= slotRatio ? slotRect.height : slotRect.width / imgRatio) + 2;
-                      imgEl.style.width = `${w}px`;
-                      imgEl.style.height = `${h}px`;
-                      imgEl.style.maxWidth = 'none';
-                      imgEl.style.maxHeight = 'none';
-                    }}
+                    onLoad={(e) => applyCoverCropStyle(e.currentTarget, currentTransform)}
                     className="absolute left-1/2 top-1/2 pointer-events-none select-none z-0"
                     style={{
                       maxWidth: 'none',
                       maxHeight: 'none',
-                      filter: PHOTO_FILTER_PRESETS.find((f) => f.id === selectedFilter)?.ctxFilter || 'none',
-                      transformOrigin: 'center center',
-                      transform: `translate(-50%, -50%) translate(${-(currentTransform.offsetX || 0) * 35}%, ${-(currentTransform.offsetY || 0) * 35}%) scale(${currentTransform.zoom || 1})`
+                      filter: PHOTO_FILTER_PRESETS.find((f) => f.id === selectedFilter)?.ctxFilter || 'none'
                     }}
                   />
                   {/* Fixed, stationary crop window overlay with matte scrim */}
@@ -1835,13 +1868,15 @@ export default function PreviewResult({
                   {activePhotoUrl && (
                     <>
                       <img
+                        data-crop-slot-idx={safeSlotIdx}
                         src={activePhotoUrl}
                         alt={`Crop Foto ${safeSlotIdx + 1}`}
                         draggable={false}
-                        className="w-full h-full object-cover pointer-events-none select-none"
+                        onLoad={(e) => applyCoverCropStyle(e.currentTarget, currentTransform)}
+                        className="absolute left-1/2 top-1/2 pointer-events-none select-none"
                         style={{
-                          transformOrigin: 'center center',
-                          transform: `scale(${currentTransform.zoom || 1}) translate(${-(currentTransform.offsetX || 0) * (((currentTransform.zoom || 1) - 1) / (2 * (currentTransform.zoom || 1))) * 100}%, ${-(currentTransform.offsetY || 0) * (((currentTransform.zoom || 1) - 1) / (2 * (currentTransform.zoom || 1))) * 100}%)`
+                          maxWidth: 'none',
+                          maxHeight: 'none'
                         }}
                       />
                       <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3">
