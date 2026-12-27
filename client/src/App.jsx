@@ -52,6 +52,7 @@ export default function App() {
   const [isAdminExitModalOpenForSelector, setIsAdminExitModalOpenForSelector] = useState(false);
   const [layoutConfig, setLayoutConfig] = useState(null);
   const [capturedPhotos, setCapturedPhotos] = useState([]);
+  const [capturedCrops, setCapturedCrops] = useState({});
   const [currentSessionId, setCurrentSessionId] = useState(null);
   const [landingConfig, setLandingConfig] = useState(null);
   const [availableCustomFrames, setAvailableCustomFrames] = useState([]);
@@ -548,13 +549,15 @@ export default function App() {
     setCurrentStep('CAMERA');
   };
 
-  const handleCompletePhotos = (photos) => {
+  const handleCompletePhotos = (photos, crops = {}) => {
     setCapturedPhotos(photos);
+    setCapturedCrops(crops && typeof crops === 'object' ? crops : {});
     setCurrentStep('PREVIEW');
   };
 
   const handleResetSession = () => {
     setCapturedPhotos([]);
+    setCapturedCrops({});
     setLayoutConfig(null);
     setCurrentSessionId(null);
     setCurrentStep('LANDING');
@@ -654,6 +657,7 @@ export default function App() {
           {currentStep === 'PREVIEW' && (
             <PreviewResult
               photos={capturedPhotos}
+              initialCrops={capturedCrops}
               layoutConfig={layoutConfig}
               sessionId={currentSessionId}
               eventId={activeEvent?.id}

@@ -499,8 +499,8 @@ export default function CameraSession({
     if (!poseReviewPhoto) return;
     const slotIdx = capturedPhotosRef.current.length;
     cropMetadataRef.current[slotIdx] = { ...reviewCrop };
-    const finalPhoto = await bakeReviewCrop(poseReviewPhoto, reviewCrop);
-    const nextPhotos = [...capturedPhotosRef.current, finalPhoto];
+    // Keep original uncropped photo so PreviewResult can continue non-destructive Fixed Crop Frame editing
+    const nextPhotos = [...capturedPhotosRef.current, poseReviewPhoto];
     capturedPhotosRef.current = nextPhotos;
     setCapturedPhotos(nextPhotos);
     setPoseReviewPhoto(null);
@@ -516,7 +516,7 @@ export default function CameraSession({
         streamRef.current = null;
       }
       if (typeof onComplete === 'function') {
-        onComplete(nextPhotos);
+        onComplete(nextPhotos, { ...cropMetadataRef.current });
       }
     } else {
       setCurrentPose(nextPhotos.length);
@@ -677,8 +677,13 @@ export default function CameraSession({
             setPoseReviewPhoto(hdUrl);
           }
           if (nextPhotos.length >= totalPhotos && tetherShotMapRef.current.size === 0) {
+            setIsWaitingHd(false);
+            if (streamRef.current) {
+              streamRef.current.getTracks().forEach((track) => track.stop());
+              streamRef.current = null;
+            }
             if (typeof onComplete === 'function') {
-              onComplete(nextPhotos);
+              onComplete(nextPhotos, { ...cropMetadataRef.current });
             }
           }
         } else {
@@ -774,7 +779,7 @@ export default function CameraSession({
               type="button"
               onClick={() => {
                 setIsWaitingHd(false);
-                if (typeof onComplete === 'function') onComplete(capturedPhotosRef.current);
+                if (typeof onComplete === 'function') onComplete(capturedPhotosRef.current, { ...cropMetadataRef.current });
               }}
               className="mt-2 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer"
             >

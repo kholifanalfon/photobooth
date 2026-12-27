@@ -19,6 +19,7 @@ export { resolveApiUrl };
 
 export default function PreviewResult({
   photos = [],
+  initialCrops = {},
   layoutConfig = {},
   onResetSession,
   sessionId,
@@ -95,7 +96,9 @@ export default function PreviewResult({
       cancelled = true;
     };
   }, [photos?.[0]]);
-  const [slotTransforms, setSlotTransforms] = useState({});
+  const [slotTransforms, setSlotTransforms] = useState(() => (
+    initialCrops && typeof initialCrops === 'object' ? { ...initialCrops } : {}
+  ));
   const [isCropEditorOpen, setIsCropEditorOpen] = useState(true);
   const [isSaved, setIsSaved] = useState(false);
   const [showSavedBadge, setShowSavedBadge] = useState(false);
@@ -1209,10 +1212,30 @@ export default function PreviewResult({
             const slotW = Number(slotMeta?.width) > 0 ? Number(slotMeta.width) : 4;
             const slotH = Number(slotMeta?.height) > 0 ? Number(slotMeta.height) : 3;
             const activePhotoUrl = orderedPhotos[safeSlotIdx];
+            const clampFocusCrop = (ox, oy, z) => {
+              const imgEl = typeof document !== 'undefined' ? document.querySelector('img[data-focus-crop-img="true"]') : null;
+              const slotEl = imgEl?.parentElement;
+              if (!imgEl || !slotEl || !imgEl.naturalWidth || !imgEl.naturalHeight) {
+                return { offsetX: ox, offsetY: oy };
+              }
+              const slotRect = slotEl.getBoundingClientRect();
+              const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
+              const slotRatio = slotRect.width / Math.max(1, slotRect.height);
+              const baseW = (imgRatio >= slotRatio ? slotRect.height * imgRatio : slotRect.width) + 2;
+              const baseH = (imgRatio >= slotRatio ? slotRect.height : slotRect.width / imgRatio) + 2;
+              const maxShiftX = Math.max(0, (baseW * z - slotRect.width) / 2);
+              const maxShiftY = Math.max(0, (baseH * z - slotRect.height) / 2);
+              const denomX = 0.35 * baseW;
+              const denomY = 0.35 * baseH;
+              return {
+                offsetX: denomX > 0 ? clampCropValue(ox, -maxShiftX / denomX, maxShiftX / denomX) : ox,
+                offsetY: denomY > 0 ? clampCropValue(oy, -maxShiftY / denomY, maxShiftY / denomY) : oy
+              };
+            };
             return (
-              <div className="absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-6 gap-3">
+              <div className="absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-6 gap-3 overflow-hidden">
                 {/* Top Header */}
-                <div className="w-full max-w-lg flex items-center justify-between text-white">
+                <div className="relative z-20 w-full max-w-lg flex items-center justify-between text-white">
                   <span className="text-xs sm:text-sm font-bold">
                     Focus Crop — Slot {safeSlotIdx + 1} / {orderedPhotos.length}
                   </span>
@@ -1225,14 +1248,15 @@ export default function PreviewResult({
                   </button>
                 </div>
 
-                {/* Zoomed Slot Crop Canvas */}
+                {/* Zoomed Slot Crop Canvas (Fixed Crop Frame / Stationary Crop Window) */}
                 <div
                   style={{
                     aspectRatio: `${slotW} / ${slotH}`,
-                    width: `min(86vw, calc((100dvh - 220px) * ${slotW} / ${slotH}))`,
+                    width: `min(100%, calc((100dvh - 220px) * ${slotW} / ${slotH}))`,
+                    maxWidth: '100%',
                     maxHeight: 'calc(100dvh - 220px)'
                   }}
-                  className="relative rounded-2xl overflow-hidden ring-2 ring-white/40 shadow-2xl touch-none cursor-grab active:cursor-grabbing bg-black shrink-0"
+                  className="relative rounded-2xl touch-none cursor-grab active:cursor-grabbing shrink-0 overflow-visible"
                   onPointerDown={(e) => {
                     e.currentTarget.setPointerCapture?.(e.pointerId);
                     activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1265,9 +1289,10 @@ export default function PreviewResult({
                         1,
                         2.5
                       );
+                      const clamped = clampFocusCrop(currentTransform.offsetX || 0, currentTransform.offsetY || 0, nextZoom);
                       setSlotTransforms((prev) => ({
                         ...prev,
-                        [safeSlotIdx]: { ...currentTransform, zoom: nextZoom }
+                        [safeSlotIdx]: { ...currentTransform, zoom: nextZoom, ...clamped }
                       }));
                       setQrCodeDataUri(null);
                       return;
@@ -1275,20 +1300,20 @@ export default function PreviewResult({
                     if (activePointersRef.current.size === 1 && dragStartRef.current) {
                       const rawDx = e.clientX - dragStartRef.current.x;
                       const rawDy = e.clientY - dragStartRef.current.y;
-                      const { offsetX, offsetY } = computePanOffsets(
-                        dragStartRef.current.offsetX,
-                        dragStartRef.current.offsetY,
-                        rawDx,
-                        rawDy,
-                        140
+                      const rawOffsetX = dragStartRef.current.offsetX - rawDx / 180;
+                      const rawOffsetY = dragStartRef.current.offsetY - rawDy / 180;
+                      const { offsetX: clampedX, offsetY: clampedY } = clampFocusCrop(
+                        rawOffsetX,
+                        rawOffsetY,
+                        currentTransform.zoom || 1
                       );
                       setSlotTransforms((prev) => ({
                         ...prev,
                         [safeSlotIdx]: {
                           ...currentTransform,
-                          zoom: (currentTransform.zoom || 1) <= 1 && (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4) ? 1.2 : (currentTransform.zoom || 1),
-                          offsetX,
-                          offsetY
+                          zoom: currentTransform.zoom || 1,
+                          offsetX: clampedX,
+                          offsetY: clampedY
                         }
                       }));
                       setQrCodeDataUri(null);
@@ -1301,29 +1326,53 @@ export default function PreviewResult({
                   }}
                   onWheel={(e) => {
                     const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
+                    const nextZoom = clampCropValue(Number(((currentTransform.zoom || 1) + step).toFixed(3)), 1, 2.5);
+                    const clamped = clampFocusCrop(currentTransform.offsetX || 0, currentTransform.offsetY || 0, nextZoom);
                     setSlotTransforms((prev) => ({
                       ...prev,
                       [safeSlotIdx]: {
                         ...currentTransform,
-                        zoom: clampCropValue(Number(((currentTransform.zoom || 1) + step).toFixed(3)), 1, 2.5)
+                        zoom: nextZoom,
+                        ...clamped
                       }
                     }));
                     setQrCodeDataUri(null);
                   }}
                 >
+                  {/* Full uncropped photo moving behind the fixed crop window */}
                   <img
+                    data-focus-crop-img="true"
                     src={activePhotoUrl}
                     alt={`Focus Crop Slot ${safeSlotIdx + 1}`}
                     draggable={false}
-                    className="w-full h-full object-cover pointer-events-none select-none"
+                    onLoad={(e) => {
+                      const imgEl = e.currentTarget;
+                      const slotEl = imgEl.parentElement;
+                      if (!slotEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+                      const slotRect = slotEl.getBoundingClientRect();
+                      const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
+                      const slotRatio = slotRect.width / Math.max(1, slotRect.height);
+                      const w = (imgRatio >= slotRatio ? slotRect.height * imgRatio : slotRect.width) + 2;
+                      const h = (imgRatio >= slotRatio ? slotRect.height : slotRect.width / imgRatio) + 2;
+                      imgEl.style.width = `${w}px`;
+                      imgEl.style.height = `${h}px`;
+                      imgEl.style.maxWidth = 'none';
+                      imgEl.style.maxHeight = 'none';
+                    }}
+                    className="absolute left-1/2 top-1/2 pointer-events-none select-none z-0"
                     style={{
+                      maxWidth: 'none',
+                      maxHeight: 'none',
                       filter: PHOTO_FILTER_PRESETS.find((f) => f.id === selectedFilter)?.ctxFilter || 'none',
                       transformOrigin: 'center center',
-                      transform: `scale(${currentTransform.zoom || 1}) translate(${-(currentTransform.offsetX || 0) * (((currentTransform.zoom || 1) - 1) / (2 * (currentTransform.zoom || 1))) * 100}%, ${-(currentTransform.offsetY || 0) * (((currentTransform.zoom || 1) - 1) / (2 * (currentTransform.zoom || 1))) * 100}%)`
+                      transform: `translate(-50%, -50%) translate(${-(currentTransform.offsetX || 0) * 35}%, ${-(currentTransform.offsetY || 0) * 35}%) scale(${currentTransform.zoom || 1})`
                     }}
                   />
-                  {/* Rule of thirds grid */}
-                  <div className="absolute inset-0 pointer-events-none grid grid-cols-3 grid-rows-3">
+                  {/* Fixed, stationary crop window overlay with matte scrim */}
+                  <div
+                    className="absolute inset-0 rounded-2xl border-2 border-white/60 pointer-events-none z-10 grid grid-cols-3 grid-rows-3"
+                    style={{ boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.65)' }}
+                  >
                     <div className="border-r border-b border-white/25" />
                     <div className="border-r border-b border-white/25" />
                     <div className="border-b border-white/25" />
@@ -1337,7 +1386,7 @@ export default function PreviewResult({
                 </div>
 
                 {/* Bottom Controls: Zoom + Prev/Next + Reset */}
-                <div className="w-full max-w-lg flex flex-col gap-2">
+                <div className="relative z-20 w-full max-w-lg flex flex-col gap-2">
                   <div className="flex items-center gap-2 bg-white/10 backdrop-blur-md rounded-full px-4 py-2 text-xs text-white">
                     <span className="font-semibold text-white/80 shrink-0">Zoom</span>
                     <input
@@ -1347,9 +1396,11 @@ export default function PreviewResult({
                       step="0.05"
                       value={currentTransform.zoom || 1}
                       onChange={(e) => {
+                        const nextZoom = Number(e.target.value);
+                        const clamped = clampFocusCrop(currentTransform.offsetX || 0, currentTransform.offsetY || 0, nextZoom);
                         setSlotTransforms((prev) => ({
                           ...prev,
-                          [safeSlotIdx]: { ...currentTransform, zoom: Number(e.target.value) }
+                          [safeSlotIdx]: { ...currentTransform, zoom: nextZoom, ...clamped }
                         }));
                         setQrCodeDataUri(null);
                       }}
@@ -1433,8 +1484,8 @@ export default function PreviewResult({
                   <h3 className="text-sm font-extrabold text-slate-800">Filters</h3>
                 </div>
 
-                {/* Collapsible Filter Groups (default open all) */}
-                <div className="flex flex-col gap-2.5">
+                {/* Collapsible Filter Groups (independent scroll so crop section stays reachable) */}
+                <div className="flex flex-col gap-2.5 max-h-[42dvh] overflow-y-auto pr-1">
                   {PHOTO_FILTER_GROUPS.map((group) => {
                     const groupPresets = PHOTO_FILTER_PRESETS.filter((p) => p.group === group);
                     const isOpen = openFilterGroups[group] !== false;
