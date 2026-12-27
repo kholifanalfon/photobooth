@@ -26,25 +26,31 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"golang.org/x/term"
 )
 
 const (
-	ansiReset  = "\033[0m"
-	ansiBold   = "\033[1m"
-	ansiDim    = "\033[2m"
-	ansiCyan   = "\033[36m"
-	ansiGreen  = "\033[32m"
-	ansiYellow = "\033[33m"
-	ansiRose   = "\033[38;5;204m"
+	ansiReset = "\033[0m"
+	ansiBold  = "\033[1m"
+	ansiDim   = "\033[2m"
+	ansiMuted = "\033[90m"
+	ansiAmber = "\033[38;5;179m"
+	ansiGreen = "\033[32m"
+	ansiRed   = "\033[31m"
 )
 
 func promptValue(reader *bufio.Reader, step int, total int, label string, def string, optional bool) string {
 	hint := def
 	if hint == "" && optional {
-		hint = "opsional, Enter untuk lewati"
+		hint = "Enter untuk lewati"
 	}
-	fmt.Printf("  %s[%d/%d]%s %s%s%s %s(%s)%s\n", ansiCyan, step, total, ansiReset, ansiBold, label, ansiReset, ansiDim, hint, ansiReset)
-	fmt.Printf("  %s›%s ", ansiRose, ansiReset)
+	fmt.Printf("  %s%d/%d%s  %s%s%s", ansiMuted, step, total, ansiReset, ansiBold, label, ansiReset)
+	if hint != "" {
+		fmt.Printf("  %s[%s]%s", ansiDim, hint, ansiReset)
+	}
+	fmt.Printf("\n  %s>%s ", ansiAmber, ansiReset)
 	line, _ := reader.ReadString('\n')
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -68,34 +74,286 @@ func loadOrCreatePrintToken(tokenFile string) string {
 	return tok
 }
 
-func runInteractiveTUI(cfg *Config) {
-	reader := bufio.NewReader(os.Stdin)
-	fmt.Print("\033[2J\033[H")
-	fmt.Printf("%s%s╭────────────────────────────────────────────────────╮%s\n", ansiCyan, ansiBold, ansiReset)
-	fmt.Printf("%s%s│%s   %s● PHOTOBOOTH AGENT%s  %sSetup Wizard%s               %s%s│%s\n", ansiCyan, ansiBold, ansiReset, ansiBold, ansiReset, ansiDim, ansiReset, ansiCyan, ansiBold, ansiReset)
-	fmt.Printf("%s%s╰────────────────────────────────────────────────────╯%s\n\n", ansiCyan, ansiBold, ansiReset)
-	fmt.Printf("  %sTekan Enter untuk menggunakan nilai default.%s\n\n", ansiDim, ansiReset)
+func resolveGphoto2Path() (path string, source string) {
+	binName := "gphoto2"
+	subDir := runtime.GOOS
+	if runtime.GOOS == "windows" {
+		binName = "gphoto2.exe"
+	}
+	candidates := []string{
+		filepath.Join("bin", subDir, binName),
+	}
+	if exe, err := os.Executable(); err == nil {
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "bin", subDir, binName))
+	}
+	for _, c := range candidates {
+		if info, err := os.Stat(c); err == nil && !info.IsDir() {
+			abs, err := filepath.Abs(c)
+			if err == nil {
+				return abs, "bundled"
+			}
+			return c, "bundled"
+		}
+	}
+	if p, err := exec.LookPath("gphoto2"); err == nil {
+		return p, "system"
+	}
+	return "", "not-found"
+}
 
-	httpsAns := strings.ToLower(promptValue(reader, 1, 2, "Gunakan HTTPS di IP lokal? (y/n)", "n", false))
-	cfg.UseHTTPS = httpsAns == "y" || httpsAns == "yes" || httpsAns == "ya"
-	if cfg.UseHTTPS {
-		_, cErr := os.Stat(cfg.TLSCert)
-		_, kErr := os.Stat(cfg.TLSKey)
-		if cErr == nil && kErr == nil {
-			repAns := strings.ToLower(promptValue(reader, 1, 2, "Sertifikat sudah ada. Generate ulang cert.pem? (y/n)", "n", false))
-			if repAns == "y" || repAns == "yes" || repAns == "ya" {
-				_ = os.Remove(cfg.TLSCert)
-				_ = os.Remove(cfg.TLSKey)
-				fmt.Printf("  %s✓ Sertifikat lama dihapus, akan di-generate ulang.%s\n", ansiGreen, ansiReset)
+type selectItem struct {
+	Label string
+	Desc  string
+	Value string
+}
+
+func selectOption(reader *bufio.Reader, step int, total int, label string, items []selectItem, defaultIdx int) string {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		for i, it := range items {
+			fmt.Printf("  %s%d%s %-8s %s%s%s\n", ansiAmber, i+1, ansiReset, it.Label, ansiDim, it.Desc, ansiReset)
+		}
+		ans := promptValue(reader, step, total, label, fmt.Sprintf("%d", defaultIdx+1), false)
+		for i, it := range items {
+			if ans == fmt.Sprintf("%d", i+1) || strings.EqualFold(ans, it.Value) || strings.EqualFold(ans, it.Label) {
+				return it.Value
+			}
+		}
+		return items[defaultIdx].Value
+	}
+
+	oldState, err := term.MakeRaw(fd)
+	if err != nil {
+		return items[defaultIdx].Value
+	}
+	defer func() { _ = term.Restore(fd, oldState) }()
+
+	selected := defaultIdx
+	render := func(first bool) {
+		if !first {
+			fmt.Printf("\033[%dA", len(items))
+		}
+		for i, it := range items {
+			fmt.Print("\r\033[2K")
+			if i == selected {
+				fmt.Printf("  %s[・]%s %s%-8s%s %s%s%s\r\n", ansiAmber, ansiReset, ansiBold, it.Label, ansiReset, ansiDim, it.Desc, ansiReset)
 			} else {
-				fmt.Printf("  %s✓ Menggunakan sertifikat yang sudah ada.%s\n", ansiDim, ansiReset)
+				fmt.Printf("  %s[ ]%s  %s%-8s %s%s\r\n", ansiMuted, ansiReset, ansiMuted, it.Label, it.Desc, ansiReset)
 			}
 		}
 	}
 
-	printAns := strings.ToLower(promptValue(reader, 2, 2, "Aktifkan Printer Agent (Auto-Print)? (y/n)", "n", false))
-	cfg.EnablePrint = printAns == "y" || printAns == "yes" || printAns == "ya"
+	fmt.Printf("  %s%d/%d%s  %s%s%s  %s[panah + Enter]%s\r\n", ansiMuted, step, total, ansiReset, ansiBold, label, ansiReset, ansiDim, ansiReset)
+	render(true)
+
+	buf := make([]byte, 3)
+	for {
+		n, err := os.Stdin.Read(buf)
+		if err != nil || n == 0 {
+			break
+		}
+		if n == 1 {
+			switch buf[0] {
+			case '\r', '\n':
+				return items[selected].Value
+			case 3: // Ctrl+C
+				_ = term.Restore(fd, oldState)
+				os.Exit(130)
+			case 'k', 'K':
+				if selected > 0 {
+					selected--
+					render(false)
+				}
+			case 'j', 'J':
+				if selected < len(items)-1 {
+					selected++
+					render(false)
+				}
+			default:
+				if buf[0] >= '1' && buf[0] <= byte('0'+len(items)) {
+					selected = int(buf[0] - '1')
+					render(false)
+					return items[selected].Value
+				}
+			}
+		} else if n == 3 && buf[0] == 27 && buf[1] == '[' {
+			switch buf[2] {
+			case 'A': // Up
+				if selected > 0 {
+					selected--
+					render(false)
+				}
+			case 'B': // Down
+				if selected < len(items)-1 {
+					selected++
+					render(false)
+				}
+			}
+		}
+	}
+	return items[selected].Value
+}
+
+func selectYesNo(reader *bufio.Reader, step int, total int, label string, desc string, defaultYes bool) bool {
+	fd := int(os.Stdin.Fd())
+	defStr := "n"
+	if defaultYes {
+		defStr = "y"
+	}
+	if !term.IsTerminal(fd) {
+		if desc != "" {
+			fmt.Printf("  %s%s%s\n", ansiDim, desc, ansiReset)
+		}
+		ans := strings.ToLower(promptValue(reader, step, total, label+" (y/n)", defStr, false))
+		return ans == "y" || ans == "yes" || ans == "ya"
+	}
+
+	oldState, err := term.MakeRaw(fd)
+	if err != nil {
+		return defaultYes
+	}
+	defer func() { _ = term.Restore(fd, oldState) }()
+
+	selectedYes := defaultYes
+	render := func() {
+		fmt.Print("\r\033[2K")
+		if selectedYes {
+			fmt.Printf("  %s[yes]%s                            %s no %s", ansiAmber+ansiBold, ansiReset, ansiMuted, ansiReset)
+		} else {
+			fmt.Printf("  %s yes %s                            %s[no]%s", ansiMuted, ansiReset, ansiAmber+ansiBold, ansiReset)
+		}
+	}
+
+	fmt.Printf("  %s%d/%d%s  %s%s%s  %s[←/→ + Enter]%s\r\n", ansiMuted, step, total, ansiReset, ansiBold, label, ansiReset, ansiDim, ansiReset)
+	if desc != "" {
+		fmt.Printf("  %s%s%s\r\n", ansiDim, desc, ansiReset)
+	}
+	render()
+
+	buf := make([]byte, 3)
+	for {
+		n, err := os.Stdin.Read(buf)
+		if err != nil || n == 0 {
+			break
+		}
+		if n == 1 {
+			switch buf[0] {
+			case '\r', '\n':
+				fmt.Print("\r\n")
+				return selectedYes
+			case 3: // Ctrl+C
+				_ = term.Restore(fd, oldState)
+				os.Exit(130)
+			case 'y', 'Y':
+				selectedYes = true
+				render()
+				fmt.Print("\r\n")
+				return true
+			case 'n', 'N':
+				selectedYes = false
+				render()
+				fmt.Print("\r\n")
+				return false
+			case 'h', 'H', 'a', 'A':
+				selectedYes = true
+				render()
+			case 'l', 'L', 'd', 'D':
+				selectedYes = false
+				render()
+			}
+		} else if n == 3 && buf[0] == 27 && buf[1] == '[' {
+			switch buf[2] {
+			case 'D': // Left
+				selectedYes = true
+				render()
+			case 'C': // Right
+				selectedYes = false
+				render()
+			}
+		}
+	}
+	fmt.Print("\r\n")
+	return selectedYes
+}
+
+func runInteractiveTUI(cfg *Config) {
+	reader := bufio.NewReader(os.Stdin)
+	fmt.Print("\033[2J\033[H")
+	fmt.Printf("\n  %sPHOTOBOOTH AGENT%s  %s%s%s\n", ansiBold, ansiReset, ansiMuted, runtime.GOOS, ansiReset)
+	fmt.Printf("  %s────────────────────────────────────────────────%s\n", ansiMuted, ansiReset)
+
+	gphotoPath, gphotoSrc := resolveGphoto2Path()
+	if gphotoPath != "" {
+		fmt.Printf("  %s%-10s%s %s%s%s %s(%s)%s\n", ansiMuted, "gphoto2", ansiReset, ansiGreen, "ready", ansiReset, ansiDim, gphotoSrc, ansiReset)
+	} else {
+		fmt.Printf("  %s%-10s%s %snot found%s %s(ftp only)%s\n", ansiMuted, "gphoto2", ansiReset, ansiAmber, ansiReset, ansiDim, ansiReset)
+	}
+	fmt.Printf("  %s%-10s%s %s%s%s\n\n", ansiMuted, "inbox", ansiReset, ansiDim, cfg.WatchDir, ansiReset)
+
+	cfg.UseHTTPS = selectYesNo(
+		reader, 1, 3, "HTTPS lokal",
+		"Aktifkan jika web photobooth diakses lewat HTTPS (menghindari blokir mixed-content).",
+		false,
+	)
+	if cfg.UseHTTPS {
+		_, cErr := os.Stat(cfg.TLSCert)
+		_, kErr := os.Stat(cfg.TLSKey)
+		if cErr == nil && kErr == nil {
+			if selectYesNo(
+				reader, 1, 3, "Regenerate cert.pem",
+				"Sertifikat lama ditemukan. Pilih yes hanya jika IP LAN laptop berubah.",
+				false,
+			) {
+				_ = os.Remove(cfg.TLSCert)
+				_ = os.Remove(cfg.TLSKey)
+				fmt.Printf("  %sok%s cert lama dihapus\n", ansiGreen, ansiReset)
+			}
+		}
+	}
 	fmt.Println()
+
+	cameraModes := []selectItem{
+		{Label: "ftp", Desc: "Wi-Fi FTP (foto dikirim otomatis ke tether-inbox)", Value: "ftp"},
+		{Label: "ptpip", Desc: "Wi-Fi PTP/IP (trigger & download via gphoto2)", Value: "ptpip"},
+		{Label: "hybrid", Desc: "Trigger via PTP/IP + foto HD via Wi-Fi FTP", Value: "hybrid"},
+	}
+	cfg.CameraMode = selectOption(reader, 2, 3, "Mode kamera", cameraModes, 0)
+
+	if cfg.CameraMode == "ptpip" || cfg.CameraMode == "hybrid" {
+		cfg.CameraIP = promptValue(reader, 2, 3, "IP kamera Wi-Fi", cfg.CameraIP, true)
+		if cfg.CameraIP != "" && gphotoPath != "" {
+			fmt.Printf("  %s..%s menguji ptpip:%s\n", ansiMuted, ansiReset, cfg.CameraIP)
+			cmd := exec.Command(gphotoPath, "--port=ptpip:"+cfg.CameraIP, "--summary")
+			if err := cmd.Run(); err != nil {
+				fmt.Printf("  %sfail%s %v\n", ansiRed, ansiReset, err)
+			} else {
+				fmt.Printf("  %sok%s terhubung ke %s\n", ansiGreen, ansiReset, cfg.CameraIP)
+			}
+		} else if cfg.CameraIP != "" && gphotoPath == "" {
+			fmt.Printf("  %swarn%s gphoto2 tidak ada di bin/%s/ atau PATH\n", ansiAmber, ansiReset, runtime.GOOS)
+		}
+	}
+	fmt.Println()
+
+	cfg.EnablePrint = selectYesNo(
+		reader, 3, 3, "Printer agent auto-print",
+		"Aktifkan untuk mencetak foto otomatis melalui printer lokal (direct LAN).",
+		false,
+	)
+
+	camSummary := cfg.CameraMode
+	if cfg.CameraIP != "" && (cfg.CameraMode == "ptpip" || cfg.CameraMode == "hybrid") {
+		camSummary = fmt.Sprintf("%s (%s)", cfg.CameraMode, cfg.CameraIP)
+	}
+	printSummary := "off"
+	if cfg.EnablePrint {
+		printSummary = "on"
+	}
+	fmt.Printf("\n  %s────────────────────────────────────────────────%s\n", ansiMuted, ansiReset)
+	fmt.Printf("  %s%-10s%s %s\n", ansiMuted, "camera", ansiReset, camSummary)
+	fmt.Printf("  %s%-10s%s %v\n", ansiMuted, "https", ansiReset, cfg.UseHTTPS)
+	fmt.Printf("  %s%-10s%s %s\n", ansiMuted, "print", ansiReset, printSummary)
+	fmt.Printf("  %s────────────────────────────────────────────────%s\n\n", ansiMuted, ansiReset)
 }
 
 type Config struct {
@@ -104,6 +362,8 @@ type Config struct {
 	EventID          string
 	WatchDir         string
 	SimPort          string
+	CameraMode       string
+	CameraIP         string
 	UseHTTPS         bool
 	TLSCert          string
 	TLSKey           string
@@ -576,7 +836,7 @@ func handleFTPConn(conn net.Conn, watchDir, localIP string) {
 	}
 }
 
-func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[string]bool, mu *sync.Mutex, client *http.Client) {
+func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[string]bool, mu *sync.Mutex, client *http.Client, bus *EventBus) {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -585,6 +845,10 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 	})
 
 	// Direct LAN SSE stream (0 ms cloud latency!)
+	mux.HandleFunc("/camera-sim", handleCameraSimPage(localIP, bus))
+	mux.HandleFunc("/liveview", handleLiveView(cfg, bus))
+	mux.HandleFunc("/sim/liveview", handleSimLiveViewPush)
+	mux.HandleFunc("/ws/sim-liveview", handleSimLiveViewWS)
 	mux.HandleFunc("/print-sim", handlePrintSimPage)
 	mux.HandleFunc("/api/print-sim/jobs", handlePrintSimJobs)
 	mux.HandleFunc("/print-sim/files/", handlePrintSimFile)
@@ -785,6 +1049,13 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 	})
 
 	mux.HandleFunc("/sim/countdown", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -800,13 +1071,132 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 			"seconds":   body.Seconds,
 			"timestamp": time.Now().UnixMilli(),
 		})
-		log.Printf("[simulator] Countdown broadcast: %ds", body.Seconds)
+		callerIP := detectClientIP(r)
+		if bus != nil {
+			bus.Log("cam", levelInfo, fmt.Sprintf("countdown dari Photobooth App (%s): %ds -> /camera-sim", callerIP, body.Seconds))
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "seconds": body.Seconds})
 	})
 
 	var lastSimShotID string
 	var lastSimMu sync.Mutex
+	var lastTriggerAt time.Time
+	var triggerMu sync.Mutex
+
+	// Unified external camera trigger endpoint (for iPad / USB wireless clicker / PTP/IP)
+	mux.HandleFunc("/trigger-camera", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+
+		triggerMu.Lock()
+		if time.Since(lastTriggerAt) < 600*time.Millisecond {
+			triggerMu.Unlock()
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "debounced": true})
+			return
+		}
+		lastTriggerAt = time.Now()
+		triggerMu.Unlock()
+
+		var req struct {
+			CameraIP string `json:"cameraIp"`
+			Mode     string `json:"mode"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		mode := strings.ToLower(strings.TrimSpace(req.Mode))
+		if mode == "" {
+			mode = strings.ToLower(strings.TrimSpace(cfg.CameraMode))
+		}
+
+		// Broadcast remote shutter to any active /camera-sim phone simulator
+		callerIP := detectClientIP(r)
+		hub.broadcast("remote-shutter", map[string]any{
+			"timestamp": time.Now().UnixMilli(),
+			"mode":      mode,
+			"from":      callerIP,
+		})
+		if bus != nil {
+			bus.Log("cam", levelInfo, fmt.Sprintf("trigger dari Photobooth App (%s) -> /camera-sim (mode=%s)", callerIP, mode))
+		}
+		if mode == "" {
+			mode = "ftp"
+		}
+		cameraIP := strings.TrimSpace(req.CameraIP)
+		if cameraIP == "" {
+			cameraIP = strings.TrimSpace(cfg.CameraIP)
+		}
+
+		shotID := fmt.Sprintf("shot-%d", time.Now().UnixMilli())
+		lastSimMu.Lock()
+		lastSimShotID = shotID
+		lastSimMu.Unlock()
+
+		// 1. Instant SSE shutter-triggered to iPad
+		hub.broadcast("shutter-triggered", map[string]any{
+			"shotId":    shotID,
+			"eventId":   cfg.EventID,
+			"mode":      mode,
+			"timestamp": time.Now().UnixMilli(),
+		})
+		if cfg.ServerURL != "" {
+			go func(id string) {
+				_ = postJSON(client, cfg.ServerURL+"/api/camera/trigger", cfg.AgentKey, triggerPayload{
+					ShotID:  id,
+					EventID: cfg.EventID,
+				})
+			}(shotID)
+		}
+
+		// 2. If PTP/IP or Hybrid mode, fire gphoto2 asynchronously
+		dispatched := false
+		if (mode == "ptpip" || mode == "hybrid") && cameraIP != "" {
+			gphotoPath, _ := resolveGphoto2Path()
+			if gphotoPath == "" {
+				log.Printf("[camera] gphoto2 not found for %s trigger (ip=%s)", mode, cameraIP)
+				hub.broadcast("camera-error", map[string]any{
+					"shotId":  shotID,
+					"message": "gphoto2 not found in agent bin/ or PATH",
+				})
+			} else {
+				dispatched = true
+				go func(bin, ip, m, id string) {
+					var args []string
+					if m == "hybrid" {
+						args = []string{"--port=ptpip:" + ip, "--trigger-capture"}
+					} else {
+						outFile := filepath.Join(cfg.WatchDir, id+".jpg")
+						args = []string{"--port=ptpip:" + ip, "--capture-image-and-download", "--force-overwrite", "--filename=" + outFile}
+					}
+					log.Printf("[camera] exec: %s %s", bin, strings.Join(args, " "))
+					out, err := exec.Command(bin, args...).CombinedOutput()
+					if err != nil {
+						log.Printf("[camera] gphoto2 error: %v (%s)", err, strings.TrimSpace(string(out)))
+						hub.broadcast("camera-error", map[string]any{
+							"shotId":  id,
+							"message": strings.TrimSpace(err.Error()),
+						})
+					}
+				}(gphotoPath, cameraIP, mode, shotID)
+			}
+		}
+
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"ok":         true,
+			"shotId":     shotID,
+			"mode":       mode,
+			"dispatched": dispatched,
+		})
+	})
 
 	mux.HandleFunc("/sim/trigger", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -862,7 +1252,11 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 			fileName = shotID + ".jpg"
 		}
 		safeName := fmt.Sprintf("%d_%s", time.Now().UnixMilli(), filepath.Base(fileName))
-		localPhotoURL := fmt.Sprintf("http://%s:%s/photos/%s", localIP, cfg.SimPort, safeName)
+		scheme := "http"
+		if cfg.UseHTTPS {
+			scheme = "https"
+		}
+		localPhotoURL := fmt.Sprintf("%s://%s:%s/photos/%s", scheme, localIP, cfg.SimPort, safeName)
 
 		// 1. Mark file as seen so the folder watcher does NOT fire a duplicate trigger
 		mu.Lock()
@@ -978,7 +1372,9 @@ func main() {
 	eventID := flag.String("event", envOrDefault("EVENT_ID", "default"), "Target eventId")
 	watchDir := flag.String("watch", envOrDefault("WATCH_DIR", "./tether-inbox"), "Local folder to watch for incoming photos")
 	simPort := flag.String("sim-port", envOrDefault("SIM_PORT", "8088"), "Port for mobile browser camera simulator")
-	useHTTPS := flag.Bool("https", false, "Serve photobooth-agent over HTTPS using local TLS cert/key")
+	cameraMode := flag.String("camera-mode", envOrDefault("CAMERA_MODE", "ftp"), "Camera mode: ftp, ptpip, or hybrid")
+	cameraIP := flag.String("camera-ip", envOrDefault("CAMERA_IP", ""), "Camera IP address for Wi-Fi PTP/IP mode")
+	useHTTPS := flag.Bool("https", true, "Serve photobooth-agent over HTTPS using local TLS cert/key")
 	tlsCert := flag.String("cert", envOrDefault("TLS_CERT", "./cert.pem"), "Path to TLS certificate file (.pem)")
 	tlsKey := flag.String("key-file", envOrDefault("TLS_KEY", "./key.pem"), "Path to TLS private key file (.pem)")
 	enablePrint := flag.Bool("print", false, "Enable integrated printer agent (auto-print)")
@@ -999,6 +1395,8 @@ func main() {
 		EventID:          *eventID,
 		WatchDir:         *watchDir,
 		SimPort:          *simPort,
+		CameraMode:       strings.ToLower(strings.TrimSpace(*cameraMode)),
+		CameraIP:         strings.TrimSpace(*cameraIP),
 		UseHTTPS:         *useHTTPS,
 		TLSCert:          *tlsCert,
 		TLSKey:           *tlsKey,
@@ -1013,9 +1411,8 @@ func main() {
 		PrintDryRun:      *printDryRun,
 	}
 
-	if !*noPrompt && flag.NFlag() == 0 {
-		runInteractiveTUI(&cfg)
-	}
+	showWizard := !*noPrompt && flag.NFlag() == 0
+	isTTY := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 
 	if err := os.MkdirAll(cfg.WatchDir, 0o755); err != nil {
 		log.Fatalf("[photobooth-agent] failed to create watch dir %q: %v", cfg.WatchDir, err)
@@ -1024,6 +1421,164 @@ func main() {
 	localIP := getLocalIP()
 	hub := newSSEHub()
 	client := &http.Client{Timeout: 30 * time.Second}
+	bus := newEventBus()
+
+	runWatcher := func(activeCfg Config, startServers bool) {
+		seen := make(map[string]bool)
+		var mu sync.Mutex
+
+		if startServers {
+			go startMinimalFTPServer(activeCfg, localIP)
+			go startSimulatorServer(activeCfg, localIP, hub, seen, &mu, client, bus)
+			if activeCfg.EnablePrint && activeCfg.PrintWSURL != "" && activeCfg.PrintToken != "" {
+				go runPrintAgent(&activeCfg)
+			}
+		}
+
+		// Seed existing files so old photos are not re-uploaded on startup
+		if entries, err := os.ReadDir(activeCfg.WatchDir); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() && isImageFile(e.Name()) {
+					seen[e.Name()] = true
+				}
+			}
+		}
+
+		for {
+			entries, err := os.ReadDir(activeCfg.WatchDir)
+			if err != nil {
+				log.Printf("[camera-agent] read dir error: %v", err)
+				time.Sleep(activeCfg.PollInterval)
+				continue
+			}
+
+			for _, e := range entries {
+				name := e.Name()
+				if e.IsDir() || !isImageFile(name) {
+					continue
+				}
+				mu.Lock()
+				alreadySeen := seen[name]
+				if !alreadySeen {
+					seen[name] = true
+				}
+				mu.Unlock()
+				if alreadySeen {
+					continue
+				}
+
+				fullPath := filepath.Join(activeCfg.WatchDir, name)
+				shotID := fmt.Sprintf("shot-%d-%s", time.Now().UnixMilli(), strings.TrimSuffix(name, filepath.Ext(name)))
+
+				go func(filePath, fileName, id string) {
+					localPhotoURL := fmt.Sprintf("http://%s:%s/photos/%s", localIP, activeCfg.SimPort, fileName)
+					bus.Emit(AgentEvent{Kind: EventShot})
+					log.Printf("[camera-agent] Detected %s -> local instant trigger (%s)", fileName, id)
+					hub.broadcast("shutter-triggered", map[string]any{
+						"shotId":    id,
+						"eventId":   activeCfg.EventID,
+						"timestamp": time.Now().UnixMilli(),
+					})
+
+					if activeCfg.ServerURL != "" {
+						_ = postJSON(client, activeCfg.ServerURL+"/api/camera/trigger", activeCfg.AgentKey, triggerPayload{
+							ShotID:  id,
+							EventID: activeCfg.EventID,
+						})
+					}
+
+					data, err := waitUntilStable(filePath, 15*time.Second)
+					if err != nil {
+						bus.Emit(AgentEvent{Kind: EventUploadFail})
+						log.Printf("[camera-agent] read file error for %s: %v", fileName, err)
+						return
+					}
+
+					hub.broadcast("photo-ready", map[string]any{
+						"shotId":    id,
+						"eventId":   activeCfg.EventID,
+						"filename":  fileName,
+						"url":       localPhotoURL,
+						"timestamp": time.Now().UnixMilli(),
+					})
+
+					if activeCfg.ServerURL != "" {
+						encoded := fmt.Sprintf("data:%s;base64,%s", mimeForExt(fileName), base64.StdEncoding.EncodeToString(data))
+						if err := postJSON(client, activeCfg.ServerURL+"/api/camera/upload", activeCfg.AgentKey, uploadPayload{
+							ShotID:    id,
+							EventID:   activeCfg.EventID,
+							Filename:  fileName,
+							ImageData: encoded,
+						}); err != nil {
+							bus.Emit(AgentEvent{Kind: EventUploadFail})
+							log.Printf("[camera-agent] upload error for %s: %v", fileName, err)
+							return
+						}
+						bus.Emit(AgentEvent{Kind: EventUploadOK})
+						log.Printf("[camera-agent] HD photo uploaded to cloud: %s (%d bytes)", fileName, len(data))
+						if err := os.Remove(filePath); err != nil {
+							log.Printf("[camera-agent] warning: failed to remove %s: %v", fileName, err)
+						} else {
+							log.Printf("[camera-agent] removed from work dir: %s", fileName)
+						}
+					}
+				}(fullPath, name, shotID)
+			}
+
+			time.Sleep(activeCfg.PollInterval)
+		}
+	}
+
+	if isTTY {
+		prevLogOut := log.Writer()
+		log.SetOutput(LogWriter{bus: bus})
+		log.SetFlags(0)
+		defer log.SetOutput(prevLogOut)
+
+		var startOnce sync.Once
+		var simStartOnce sync.Once
+		seen := make(map[string]bool)
+		var mu sync.Mutex
+
+		// Start simulator HTTP(S) server immediately so /camera-sim is usable during wizard
+		simStartOnce.Do(func() {
+			go startSimulatorServer(cfg, localIP, hub, seen, &mu, client, bus)
+		})
+
+		onStart := func(selected *Config) {
+			cfgCopy := *selected
+			startOnce.Do(func() {
+				go func() {
+					bus.Log("agent", levelInfo, fmt.Sprintf("started (mode=%s, https=%v, print=%v)", cfgCopy.CameraMode, cfgCopy.UseHTTPS, cfgCopy.EnablePrint))
+					go startMinimalFTPServer(cfgCopy, localIP)
+					if cfgCopy.EnablePrint && cfgCopy.PrintWSURL != "" && cfgCopy.PrintToken != "" {
+						go runPrintAgent(&cfgCopy)
+					}
+					runWatcher(cfgCopy, false)
+				}()
+			})
+		}
+
+		model := newTUIModel(&cfg, localIP, bus, showWizard, onStart, func() {
+			hub.broadcast("remote-shutter", map[string]any{
+				"timestamp": time.Now().UnixMilli(),
+				"mode":      "sim-test",
+			})
+		})
+		prog := tea.NewProgram(model, tea.WithAltScreen())
+		bus.SetSender(func(ev AgentEvent) {
+			prog.Send(agentEventMsg{ev: ev})
+		})
+		if _, err := prog.Run(); err != nil {
+			log.SetOutput(prevLogOut)
+			log.Fatalf("[photobooth-agent] TUI error: %v", err)
+		}
+		return
+	}
+
+	if showWizard {
+		runInteractiveTUI(&cfg)
+	}
 
 	fmt.Print("\033[2J\033[H")
 	fmt.Printf("%s%s╭────────────────────────────────────────────────────╮%s\n", ansiGreen, ansiBold, ansiReset)
@@ -1031,129 +1586,31 @@ func main() {
 	fmt.Printf("%s%s╰────────────────────────────────────────────────────╯%s\n", ansiGreen, ansiBold, ansiReset)
 	fmt.Printf("  %sAgent Local IP     :%s %s%s%s\n", ansiDim, ansiReset, ansiBold, localIP, ansiReset)
 	fmt.Printf("  %sPort               :%s %s\n", ansiDim, ansiReset, cfg.SimPort)
-	fmt.Printf("  %sWatch Folder       :%s %s\n", ansiDim, ansiReset, cfg.WatchDir)
-	fmt.Printf("  %s──────────────────────────────────────────────────%s\n", ansiDim, ansiReset)
+	fmt.Printf("  %s%-12s%s %s\n", ansiMuted, "watch", ansiReset, cfg.WatchDir)
+	fmt.Printf("  %s────────────────────────────────────────────────%s\n", ansiMuted, ansiReset)
 	scheme := "http"
 	if cfg.UseHTTPS {
 		scheme = "https"
 	}
-	fmt.Printf("  %s[1] Setting Aplikasi Photobooth%s\n", ansiGreen, ansiReset)
-	fmt.Printf("      Local Agent URL : %s%s%s://%s:%s%s\n\n", ansiBold, ansiCyan, scheme, localIP, cfg.SimPort, ansiReset)
-	fmt.Printf("  %s[2] Setting Kamera Sony (Wi-Fi FTP)%s\n", ansiYellow, ansiReset)
-	fmt.Printf("      Host Name       : %s%s%s\n", ansiBold, localIP, ansiReset)
-	fmt.Printf("      Port Number     : %s2121%s\n", ansiBold, ansiReset)
-	fmt.Printf("      Secure Protocol : Off  |  Passive Mode : On\n")
-	fmt.Printf("      User / Password : photobooth / 1234\n")
-	fmt.Printf("      Target / Auto   : Only JPEG  |  Auto FTP : On\n\n")
-	fmt.Printf("  %s[3] Simulasi Kamera HP%s\n", ansiRose, ansiReset)
-	fmt.Printf("      Buka di HP      : %s%s%s://%s:%s%s\n\n", ansiBold, ansiCyan, scheme, localIP, cfg.SimPort, ansiReset)
+	fmt.Printf("  %s1%s Photobooth App\n", ansiAmber, ansiReset)
+	fmt.Printf("    %s%-12s%s %s%s://%s:%s%s\n\n", ansiMuted, "agent url", ansiReset, ansiBold, scheme, localIP, cfg.SimPort, ansiReset)
+	fmt.Printf("  %s2%s Camera (Wi-Fi FTP)\n", ansiAmber, ansiReset)
+	fmt.Printf("    %s%-12s%s %s%s%s : %s2121%s\n", ansiMuted, "host / port", ansiReset, ansiBold, localIP, ansiReset, ansiBold, ansiReset)
+	fmt.Printf("    %s%-12s%s Off  |  Passive: On\n", ansiMuted, "secure", ansiReset)
+	fmt.Printf("    %s%-12s%s photobooth / 1234\n", ansiMuted, "auth", ansiReset)
+	fmt.Printf("    %s%-12s%s Only JPEG  |  Auto FTP: On\n\n", ansiMuted, "transfer", ansiReset)
+	fmt.Printf("  %s3%s Mobile Simulator\n", ansiAmber, ansiReset)
+	fmt.Printf("    %s%-12s%s %s%s://%s:%s%s\n\n", ansiMuted, "open url", ansiReset, ansiBold, scheme, localIP, cfg.SimPort, ansiReset)
 	if cfg.EnablePrint {
-		fmt.Printf("  %s[4] Printer Agent (Direct LAN)%s\n", ansiGreen, ansiReset)
-		fmt.Printf("      Status          : %sAKTIF%s\n", ansiGreen+ansiBold, ansiReset)
-		fmt.Printf("      Direct Print    : %s%s%s://%s:%s/api/print%s\n", ansiBold, ansiCyan, scheme, localIP, cfg.SimPort, ansiReset)
-		fmt.Printf("      Default Printer : %s%s%s\n", ansiBold, cfg.PrinterName, ansiReset)
+		fmt.Printf("  %s4%s Printer Agent (Direct LAN)\n", ansiAmber, ansiReset)
+		fmt.Printf("    %s%-12s%s %son%s\n", ansiMuted, "status", ansiReset, ansiGreen, ansiReset)
+		fmt.Printf("    %s%-12s%s %s%s://%s:%s/api/print%s\n", ansiMuted, "endpoint", ansiReset, ansiBold, scheme, localIP, cfg.SimPort, ansiReset)
+		fmt.Printf("    %s%-12s%s %s\n", ansiMuted, "printer", ansiReset, cfg.PrinterName)
 		if cfg.PrintDryRun {
-			fmt.Printf("      Mode            : %sDRY-RUN (Simulasi)%s\n", ansiYellow, ansiReset)
+			fmt.Printf("    %s%-12s%s %sdry-run%s\n", ansiMuted, "mode", ansiReset, ansiAmber, ansiReset)
 		}
-		fmt.Printf("      Simulasi Web    : %s%s%s://%s:%s/print-sim%s\n", ansiBold, ansiCyan, scheme, localIP, cfg.SimPort, ansiReset)
-		fmt.Println()
+		fmt.Printf("    %s%-12s%s %s%s://%s:%s/print-sim%s\n\n", ansiMuted, "sim url", ansiReset, ansiBold, scheme, localIP, cfg.SimPort, ansiReset)
 	}
 
-	seen := make(map[string]bool)
-	var mu sync.Mutex
-
-	go startMinimalFTPServer(cfg, localIP)
-	go startSimulatorServer(cfg, localIP, hub, seen, &mu, client)
-	if cfg.EnablePrint && cfg.PrintWSURL != "" && cfg.PrintToken != "" {
-		go runPrintAgent(&cfg)
-	}
-
-	// Seed existing files so old photos are not re-uploaded on startup
-	if entries, err := os.ReadDir(cfg.WatchDir); err == nil {
-		for _, e := range entries {
-			if !e.IsDir() && isImageFile(e.Name()) {
-				seen[e.Name()] = true
-			}
-		}
-	}
-
-	for {
-		entries, err := os.ReadDir(cfg.WatchDir)
-		if err != nil {
-			log.Printf("[camera-agent] read dir error: %v", err)
-			time.Sleep(cfg.PollInterval)
-			continue
-		}
-
-		for _, e := range entries {
-			name := e.Name()
-			if e.IsDir() || !isImageFile(name) {
-				continue
-			}
-			mu.Lock()
-			alreadySeen := seen[name]
-			if !alreadySeen {
-				seen[name] = true
-			}
-			mu.Unlock()
-			if alreadySeen {
-				continue
-			}
-
-			fullPath := filepath.Join(cfg.WatchDir, name)
-			shotID := fmt.Sprintf("shot-%d-%s", time.Now().UnixMilli(), strings.TrimSuffix(name, filepath.Ext(name)))
-
-			go func(filePath, fileName, id string) {
-				localPhotoURL := fmt.Sprintf("http://%s:%s/photos/%s", localIP, cfg.SimPort, fileName)
-				log.Printf("[camera-agent] Detected %s -> local instant trigger (%s)", fileName, id)
-				hub.broadcast("shutter-triggered", map[string]any{
-					"shotId":    id,
-					"eventId":   cfg.EventID,
-					"timestamp": time.Now().UnixMilli(),
-				})
-
-				if cfg.ServerURL != "" {
-					_ = postJSON(client, cfg.ServerURL+"/api/camera/trigger", cfg.AgentKey, triggerPayload{
-						ShotID:  id,
-						EventID: cfg.EventID,
-					})
-				}
-
-				data, err := waitUntilStable(filePath, 15*time.Second)
-				if err != nil {
-					log.Printf("[camera-agent] read file error for %s: %v", fileName, err)
-					return
-				}
-
-				hub.broadcast("photo-ready", map[string]any{
-					"shotId":    id,
-					"eventId":   cfg.EventID,
-					"filename":  fileName,
-					"url":       localPhotoURL,
-					"timestamp": time.Now().UnixMilli(),
-				})
-
-				if cfg.ServerURL != "" {
-					encoded := fmt.Sprintf("data:%s;base64,%s", mimeForExt(fileName), base64.StdEncoding.EncodeToString(data))
-					if err := postJSON(client, cfg.ServerURL+"/api/camera/upload", cfg.AgentKey, uploadPayload{
-						ShotID:    id,
-						EventID:   cfg.EventID,
-						Filename:  fileName,
-						ImageData: encoded,
-					}); err != nil {
-						log.Printf("[camera-agent] upload error for %s: %v", fileName, err)
-						return
-					}
-					log.Printf("[camera-agent] HD photo uploaded to cloud: %s (%d bytes)", fileName, len(data))
-					if err := os.Remove(filePath); err != nil {
-						log.Printf("[camera-agent] warning: failed to remove %s: %v", fileName, err)
-					} else {
-						log.Printf("[camera-agent] removed from work dir: %s", fileName)
-					}
-				}
-			}(fullPath, name, shotID)
-		}
-
-		time.Sleep(cfg.PollInterval)
-	}
+	runWatcher(cfg, true)
 }

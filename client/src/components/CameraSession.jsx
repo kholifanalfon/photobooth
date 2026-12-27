@@ -31,6 +31,19 @@ export default function CameraSession({
   const [capturedPhotos, setCapturedPhotos] = useState([]);
   const [countdown, setCountdown] = useState(null);
   const [isFlashing, setIsFlashing] = useState(false);
+  const lastFlashAtRef = useRef(0);
+  const [previewSource, setPreviewSource] = useState('webcam'); // 'webcam' | 'wireless'
+  const previewSourceRef = useRef('webcam');
+  useEffect(() => {
+    previewSourceRef.current = previewSource;
+  }, [previewSource]);
+  const localAgentUrl = (() => {
+    try {
+      return (window.localStorage.getItem('photobooth:localAgentUrl') || '').replace(/\/+$/, '');
+    } catch {
+      return '';
+    }
+  })();
   const [cameraError, setCameraError] = useState(null);
   const [isVideoReady, setIsVideoReady] = useState(false);
   const [poseReviewPhoto, setPoseReviewPhoto] = useState(null);
@@ -300,8 +313,21 @@ export default function CameraSession({
   const targetSlotRatio = slotWidth / slotHeight;
 
   const executeShutter = () => {
+    lastFlashAtRef.current = Date.now();
     setIsFlashing(true);
     audioFx.playShutterSound();
+
+    // In wireless mode, wait for the real/simulated camera photo via SSE 'photo-ready'
+    // instead of snapshotting the local webcam <video>.
+    if (previewSource === 'wireless' && localAgentUrl) {
+      setTimeout(() => setIsFlashing(false), 200);
+      fetch(`${localAgentUrl}/trigger-camera`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }).catch(() => {});
+      return;
+    }
 
     const video = videoRef.current;
     let photoData = '';
@@ -528,15 +554,18 @@ export default function CameraSession({
         const shotId = data?.shotId;
         if (!shotId) return;
 
-        // Instant visual + audio shutter feedback
-        audioFx.playShutter?.();
-        setIsFlashing(true);
-        setTimeout(() => setIsFlashing(false), 180);
+        // Instant visual + audio shutter feedback (skip if executeShutter just flashed)
+        if (Date.now() - lastFlashAtRef.current > 2000) {
+          lastFlashAtRef.current = Date.now();
+          audioFx.playShutter?.();
+          setIsFlashing(true);
+          setTimeout(() => setIsFlashing(false), 180);
+        }
 
-        // Capture optimistic snapshot from live <video>
+        // Capture optimistic snapshot from live <video> (skip when using wireless preview source)
         const video = videoRef.current;
         let snapshotDataUrl = null;
-        if (video && video.videoWidth > 0 && video.videoHeight > 0) {
+        if (previewSourceRef.current !== 'wireless' && video && video.videoWidth > 0 && video.videoHeight > 0) {
           const canvas = document.createElement('canvas');
           canvas.width = video.videoWidth;
           canvas.height = video.videoHeight;
@@ -609,12 +638,32 @@ export default function CameraSession({
   const triggerCaptureSequence = () => {
     if (countdown !== null || poseReviewPhoto) return;
 
+    let localAgent = '';
+    try {
+      localAgent = (window.localStorage.getItem('photobooth:localAgentUrl') || '').replace(/\/+$/, '');
+    } catch {}
+
     let timer = totalCountdownSeconds;
     if (timer <= 0) {
+      if (localAgent) {
+        fetch(`${localAgent}/trigger-camera`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        }).catch(() => {});
+      }
       setCountdown(0);
       audioFx.playCountdownBeep(true);
       executeShutter();
       return;
+    }
+
+    if (localAgent) {
+      fetch(`${localAgent}/sim/countdown`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seconds: timer }),
+      }).catch(() => {});
     }
 
     setCountdown(timer);
@@ -701,9 +750,19 @@ export default function CameraSession({
           className={`absolute inset-0 w-full h-full object-cover ${
             isMirrored ? 'scale-x-[-1]' : ''
           } transition-opacity duration-300 ${
-            isVideoReady && !poseReviewPhoto ? 'opacity-100' : 'opacity-0'
+            previewSource === 'webcam' && isVideoReady && !poseReviewPhoto ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         />
+
+        {previewSource === 'wireless' && localAgentUrl && (
+          <img
+            src={`${localAgentUrl}/liveview`}
+            alt="Wireless Live Preview"
+            className={`absolute inset-0 w-full h-full object-cover ${
+              isMirrored ? 'scale-x-[-1]' : ''
+            } transition-opacity duration-300 ${!poseReviewPhoto ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+          />
+        )}
 
         {/* Floating Top Bar */}
         <div className="relative z-20 px-4 sm:px-6 pt-4 sm:pt-5 pb-10 flex items-center justify-between gap-3 bg-gradient-to-b from-black/80 via-black/45 to-transparent">
@@ -718,6 +777,16 @@ export default function CameraSession({
             <X size={20} strokeWidth={2.5} />
             <span className="hidden sm:inline">Kembali</span>
           </button>
+          {localAgentUrl && (
+            <button
+              type="button"
+              onClick={() => setPreviewSource((prev) => (prev === 'webcam' ? 'wireless' : 'webcam'))}
+              className="h-11 px-3 sm:px-4 rounded-full bg-black/75 hover:bg-black/90 text-white backdrop-blur-md shadow-lg flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer shrink-0 font-semibold text-xs sm:text-sm border border-white/15"
+              title="Ganti sumber live preview"
+            >
+              {previewSource === 'wireless' ? 'Wireless' : 'Webcam'}
+            </button>
+          )}
 
           {/* Center Pill: Camera picker button & Timer */}
           <div className="flex items-center gap-1.5 bg-black/75 backdrop-blur-md p-1.5 rounded-full text-xs text-white shadow-lg min-w-0 max-w-[260px] sm:max-w-[340px]">

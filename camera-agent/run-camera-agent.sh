@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 cd "$(dirname "$0")"
+if [ -t 1 ]; then
+  # Best-effort maximize for xterm-compatible Linux terminals
+  printf '\033[9;1t'
+fi
 if [ -f "./dist/camera-agent-linux-amd64" ]; then
   chmod +x ./dist/camera-agent-linux-amd64
   ./dist/camera-agent-linux-amd64

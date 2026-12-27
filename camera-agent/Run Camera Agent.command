@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 cd "$(dirname "$0")"
+if [ "$(uname)" = "Darwin" ] && command -v osascript >/dev/null 2>&1; then
+  osascript -e 'tell application "Terminal" to set bounds of front window to {0, 0, 1920, 1080}' >/dev/null 2>&1 || true
+fi
 if [ -f "./photobooth-agent-macos-arm64" ] && [ "$(uname -m)" = "arm64" ]; then
   chmod +x ./photobooth-agent-macos-arm64
   xattr -d com.apple.quarantine ./photobooth-agent-macos-arm64 2>/dev/null || true
