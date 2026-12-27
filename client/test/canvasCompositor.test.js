@@ -581,9 +581,11 @@ test('renderPhotoToPaper - Clean Raw Photo Paper Rendering Suite', async (t) => 
 
 test('PHOTO_FILTER_PRESETS & calculateCenterCrop pan/zoom', async (t) => {
   await t.test('resolveFilterCss returns expected CSS filter or none', () => {
-    assert.ok(PHOTO_FILTER_PRESETS.length >= 5);
+    assert.strictEqual(PHOTO_FILTER_PRESETS.length, 26);
     assert.strictEqual(resolveFilterCss('original'), 'none');
-    assert.ok(resolveFilterCss('bw').includes('grayscale'));
+    assert.strictEqual(resolveFilterCss('natural'), 'none');
+    assert.ok(resolveFilterCss('bw_classic').includes('grayscale'));
+    assert.ok(resolveFilterCss('bw_editorial').includes('grayscale'));
     assert.strictEqual(resolveFilterCss('unknown_filter'), 'none');
   });
 
@@ -607,7 +609,7 @@ test('PHOTO_FILTER_PRESETS & calculateCenterCrop pan/zoom', async (t) => {
 
     await composePhotosToFrame(mockPhotos, {
       layoutType: 'POLAROID_1',
-      filterPreset: 'bw',
+      filterPreset: 'bw_classic',
       slotTransforms: { 0: { offsetX: 0.5, offsetY: 0, zoom: 2 } },
       customCanvas: canvas
     });

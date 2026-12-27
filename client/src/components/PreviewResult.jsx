@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Printer, QrCode, RefreshCcw, CheckCircle2, AlertCircle, Loader2, Layers, Image as ImageIcon, Check, SlidersHorizontal, Sparkles, Move, RotateCcw, ArrowLeftRight } from 'lucide-react';
-import { composePhotosToFrame, renderPhotoToPaper, PHOTO_FILTER_PRESETS } from '../utils/canvasCompositor.js';
+import { Printer, QrCode, RefreshCcw, CheckCircle2, AlertCircle, Loader2, Layers, Image as ImageIcon, Check, SlidersHorizontal, Sparkles, Move, RotateCcw, ArrowLeftRight, ChevronDown } from 'lucide-react';
+import { composePhotosToFrame, renderPhotoToPaper, PHOTO_FILTER_PRESETS, PHOTO_FILTER_GROUPS } from '../utils/canvasCompositor.js';
 import {
   clampCropValue,
   getPointerDistance,
@@ -49,12 +49,79 @@ export default function PreviewResult({
   const [uploadError, setUploadError] = useState(false);
   const [fullFrameCopies, setFullFrameCopies] = useState(1);
   const [itemCopies, setItemCopies] = useState({});
-  const [selectedFilter, setSelectedFilter] = useState('original');
+  const [selectedFilter, setSelectedFilter] = useState('natural');
+  const [staticFilterThumb, setStaticFilterThumb] = useState(null);
+  const [openFilterGroups, setOpenFilterGroups] = useState(() =>
+    PHOTO_FILTER_GROUPS.reduce((acc, group) => ({ ...acc, [group]: true }), {})
+  );
+
+  useEffect(() => {
+    const firstPhoto = Array.isArray(photos) && photos.length > 0 ? photos[0] : null;
+    if (!firstPhoto || typeof document === 'undefined' || typeof Image === 'undefined') {
+      setStaticFilterThumb(null);
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const size = 120;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const sw = img.naturalWidth || img.width || size;
+        const sh = img.naturalHeight || img.height || size;
+        const side = Math.min(sw, sh);
+        const sx = (sw - side) / 2;
+        const sy = (sh - side) / 2;
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        setStaticFilterThumb(canvas.toDataURL('image/jpeg', 0.72));
+      } catch {
+        if (!cancelled) setStaticFilterThumb(null);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setStaticFilterThumb(null);
+    };
+    img.src = firstPhoto;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [photos?.[0]]);
   const [slotTransforms, setSlotTransforms] = useState({});
   const [isCropEditorOpen, setIsCropEditorOpen] = useState(true);
   const [isSaved, setIsSaved] = useState(false);
   const [showSavedBadge, setShowSavedBadge] = useState(false);
   const savedBadgeTimerRef = useRef(null);
+  const cropViewportRef = useRef(null);
+  const wheelStateRef = useRef({ safeSlotIdx: 0, currentTransform: { offsetX: 0, offsetY: 0, zoom: 1 } });
+
+  useEffect(() => {
+    const el = cropViewportRef.current;
+    if (!el) return undefined;
+
+    const handleWheel = (e) => {
+      e.preventDefault();
+      const { safeSlotIdx: slotIdx, currentTransform: transform } = wheelStateRef.current;
+      const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
+      const nextZoom = clampCropValue(Number(((transform.zoom || 1) + step).toFixed(3)), 1, 2.5);
+      setSlotTransforms((prev) => ({
+        ...prev,
+        [slotIdx]: { ...transform, zoom: nextZoom }
+      }));
+      setQrCodeDataUri(null);
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, []);
 
   const normalizeDownloadUrl = (raw) => {
     if (!raw || typeof window === 'undefined') return raw;
@@ -1079,7 +1146,6 @@ export default function PreviewResult({
             }}
             onWheel={(e) => {
               if (!activeImageUrl || !Array.isArray(orderedPhotos) || orderedPhotos.length === 0) return;
-              e.preventDefault();
               const safeSlotIdx = Math.min(activeCropSlot, orderedPhotos.length - 1);
               const currentTransform = slotTransforms[safeSlotIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
               const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
@@ -1234,7 +1300,6 @@ export default function PreviewResult({
                     if (activePointersRef.current.size === 0) dragStartRef.current = null;
                   }}
                   onWheel={(e) => {
-                    e.preventDefault();
                     const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
                     setSlotTransforms((prev) => ({
                       ...prev,
@@ -1360,11 +1425,6 @@ export default function PreviewResult({
         <div className="w-full md:w-[240px] shrink-0 bg-white border-t md:border-t-0 md:border-l border-slate-200/90 flex flex-col md:h-full overflow-hidden shadow-[0_-4px_20px_rgba(15,23,42,0.04)] md:shadow-none">
           <div className="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-3">
           {Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
-            const thumbSrc = orderedPhotos[0];
-            const thumbTransform = slotTransforms[0] || { offsetX: 0, offsetY: 0, zoom: 1 };
-            const thumbZoom = thumbTransform.zoom || 1;
-            const thumbTranslateX = -(thumbTransform.offsetX || 0) * ((thumbZoom - 1) / (2 * thumbZoom)) * 100;
-            const thumbTranslateY = -(thumbTransform.offsetY || 0) * ((thumbZoom - 1) / (2 * thumbZoom)) * 100;
             const hasCustomEdits = Object.keys(slotTransforms).length > 0 || photoOrder.some((v, i) => v !== i);
             return (
               <div className="w-full shrink-0">
@@ -1373,46 +1433,103 @@ export default function PreviewResult({
                   <h3 className="text-sm font-extrabold text-slate-800">Filters</h3>
                 </div>
 
-                {/* Filter Swatches Grid: always 2 columns */}
-                <div className="grid grid-cols-2 gap-2">
-                  {PHOTO_FILTER_PRESETS.map((preset) => {
-                    const isActive = selectedFilter === preset.id;
+                {/* Collapsible Filter Groups (default open all) */}
+                <div className="flex flex-col gap-2.5">
+                  {PHOTO_FILTER_GROUPS.map((group) => {
+                    const groupPresets = PHOTO_FILTER_PRESETS.filter((p) => p.group === group);
+                    const isOpen = openFilterGroups[group] !== false;
                     return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedFilter(preset.id);
-                          setQrCodeDataUri(null);
-                        }}
-                        className="group flex flex-col items-center gap-1.5 cursor-pointer"
-                      >
-                        <div className={`w-full aspect-square rounded-xl overflow-hidden transition-all ${
-                          isActive
-                            ? 'ring-2 ring-rose-500 ring-offset-2 shadow-sm'
-                            : 'border border-slate-200 group-hover:border-slate-300'
-                        }`}>
-                          {thumbSrc ? (
-                            <img
-                              src={thumbSrc}
-                              alt={preset.label}
-                              className="w-full h-full object-cover"
-                              style={{
-                                filter: preset.ctxFilter,
-                                transformOrigin: 'center center',
-                                transform: `scale(${thumbZoom}) translate(${thumbTranslateX}%, ${thumbTranslateY}%)`
-                              }}
-                            />
-                          ) : (
-                            <div className="w-full h-full bg-slate-200" />
-                          )}
-                        </div>
-                        <span className={`text-[11px] leading-none whitespace-nowrap ${
-                          isActive ? 'font-extrabold text-rose-600' : 'font-semibold text-slate-600'
-                        }`}>
-                          {preset.label}
-                        </span>
-                      </button>
+                      <div key={group} className="border-b border-slate-100 pb-2.5 last:border-b-0 last:pb-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenFilterGroups((prev) => ({
+                              ...prev,
+                              [group]: !isOpen
+                            }))
+                          }
+                          className="w-full flex items-center justify-between py-1 text-left cursor-pointer group/hdr"
+                        >
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 group-hover/hdr:text-slate-700">
+                            {group}
+                          </span>
+                          <ChevronDown
+                            size={14}
+                            className={`text-slate-400 transition-transform ${isOpen ? 'rotate-0' : '-rotate-90'}`}
+                          />
+                        </button>
+                        {isOpen && (
+                          <div className="grid grid-cols-2 gap-2 mt-2">
+                            {groupPresets.map((preset) => {
+                              const isActive = selectedFilter === preset.id;
+                              return (
+                                <button
+                                  key={preset.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedFilter(preset.id);
+                                    setQrCodeDataUri(null);
+                                  }}
+                                  className="group flex flex-col items-center gap-1.5 cursor-pointer"
+                                >
+                                  <div className={`w-full aspect-square rounded-xl overflow-hidden transition-all ${
+                                    isActive
+                                      ? 'ring-2 ring-rose-500 ring-offset-2 shadow-sm'
+                                      : 'border border-slate-200 group-hover:border-slate-300'
+                                  }`}>
+                                    {staticFilterThumb ? (
+                                      <img
+                                        src={staticFilterThumb}
+                                        alt={preset.label}
+                                        className="w-full h-full object-cover"
+                                        style={{ filter: preset.ctxFilter }}
+                                      />
+                                    ) : (
+                                      <div
+                                        className="w-full h-full"
+                                        style={{
+                                          background: ({
+                                            natural: 'linear-gradient(135deg, #f1f5f9 0%, #cbd5e1 55%, #94a3b8 100%)',
+                                            korean_clean: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 50%, #e2e8f0 100%)',
+                                            ivory: 'linear-gradient(135deg, #fefce8 0%, #f5f5dc 55%, #e7e5e4 100%)',
+                                            soft_glow: 'linear-gradient(135deg, #fffbeb 0%, #fce7f3 55%, #e2e8f0 100%)',
+                                            studio_pop: 'linear-gradient(135deg, #e0f2fe 0%, #fef08a 50%, #f43f5e 100%)',
+                                            golden_hour: 'linear-gradient(135deg, #fef3c7 0%, #f59e0b 55%, #b45309 100%)',
+                                            champagne: 'linear-gradient(135deg, #faf5f0 0%, #e6d5b8 55%, #c5a880 100%)',
+                                            honey: 'linear-gradient(135deg, #fef08a 0%, #d97706 60%, #92400e 100%)',
+                                            caramel: 'linear-gradient(135deg, #d6a97c 0%, #9a5b32 55%, #5c2d16 100%)',
+                                            pastel_rose: 'linear-gradient(135deg, #fff1f2 0%, #fbcfe8 55%, #f9a8d4 100%)',
+                                            kodak_gold: 'linear-gradient(135deg, #fde68a 0%, #eab308 50%, #7c2d12 100%)',
+                                            fuji_pro: 'linear-gradient(135deg, #ecfdf5 0%, #6ee7b7 55%, #065f46 100%)',
+                                            portra_soft: 'linear-gradient(135deg, #f5ebe0 0%, #d5bdaf 55%, #b08968 100%)',
+                                            vintage_fade: 'linear-gradient(135deg, #d6ccc2 0%, #a8a29e 55%, #57534e 100%)',
+                                            polaroid: 'linear-gradient(135deg, #fef9c3 0%, #d4d4aa 55%, #78716c 100%)',
+                                            arctic: 'linear-gradient(135deg, #f0f9ff 0%, #bae6fd 55%, #38bdf8 100%)',
+                                            teal_cinema: 'linear-gradient(135deg, #0f766e 0%, #115e59 50%, #1e293b 100%)',
+                                            moody_dark: 'linear-gradient(135deg, #475569 0%, #1e293b 55%, #020617 100%)',
+                                            bw_classic: 'linear-gradient(135deg, #f8fafc 0%, #64748b 55%, #1e293b 100%)',
+                                            bw_editorial: 'linear-gradient(135deg, #ffffff 0%, #334155 50%, #000000 100%)',
+                                            portra_400: 'linear-gradient(135deg, #fef3c7 0%, #e7c9a9 55%, #9a7b63 100%)',
+                                            kodak_2383: 'linear-gradient(135deg, #0f766e 0%, #b45309 55%, #1e293b 100%)',
+                                            fuji_velvia: 'linear-gradient(135deg, #10b981 0%, #3b82f6 55%, #be123c 100%)',
+                                            kodachrome_64: 'linear-gradient(135deg, #fde68a 0%, #b91c1c 55%, #451a03 100%)',
+                                            ilford_hp5: 'linear-gradient(135deg, #e2e8f0 0%, #475569 55%, #0f172a 100%)'
+                                          })[preset.id] || 'linear-gradient(135deg, #f1f5f9 0%, #cbd5e1 100%)'
+                                        }}
+                                      />
+                                    )}
+                                  </div>
+                                  <span className={`text-[11px] leading-none whitespace-nowrap ${
+                                    isActive ? 'font-extrabold text-rose-600' : 'font-semibold text-slate-600'
+                                  }`}>
+                                    {preset.label}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -1502,6 +1619,10 @@ export default function PreviewResult({
               </div>
               <div className="flex flex-col gap-2.5">
                 <div
+                  ref={(el) => {
+                    cropViewportRef.current = el;
+                    wheelStateRef.current = { safeSlotIdx, currentTransform };
+                  }}
                   tabIndex={0}
                   aria-label={`Area crop Foto ${safeSlotIdx + 1}`}
                   style={{
@@ -1598,16 +1719,6 @@ export default function PreviewResult({
                     activePointersRef.current.delete(e.pointerId);
                     if (activePointersRef.current.size < 2) pinchStartRef.current = null;
                     if (activePointersRef.current.size === 0) dragStartRef.current = null;
-                  }}
-                  onWheel={(e) => {
-                    e.preventDefault();
-                    const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
-                    const nextZoom = clampCropValue(Number(((currentTransform.zoom || 1) + step).toFixed(3)), 1, 2.5);
-                    setSlotTransforms((prev) => ({
-                      ...prev,
-                      [safeSlotIdx]: { ...currentTransform, zoom: nextZoom }
-                    }));
-                    setQrCodeDataUri(null);
                   }}
                   onKeyDown={(e) => {
                     const nudge = e.shiftKey ? 0.02 : 0.08;

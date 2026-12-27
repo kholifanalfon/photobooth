@@ -5,6 +5,23 @@
  */
 
 import { PAPER_PRESETS } from '../constants/framePresets.js';
+import {
+  applyWebGLFilter,
+  isWebGLFilterSupported,
+  WEBGL_FILTER_PRESETS,
+  parseCubeLUT,
+  registerCubeLUT,
+  loadCubeLUTFromUrl
+} from './webglFilterEngine.js';
+
+export {
+  applyWebGLFilter,
+  isWebGLFilterSupported,
+  WEBGL_FILTER_PRESETS,
+  parseCubeLUT,
+  registerCubeLUT,
+  loadCubeLUTFromUrl
+};
 
 export const FRAME_CONFIGS = {
   STRIP_3: {
@@ -57,22 +74,59 @@ export const FRAME_CONFIGS = {
   }
 };
 
-export const PHOTO_FILTER_PRESETS = [
-  { id: 'original', label: 'Original', ctxFilter: 'none' },
-  { id: 'bw', label: 'B&W', ctxFilter: 'grayscale(100%) contrast(1.1)' },
-  { id: 'sepia', label: 'Vintage', ctxFilter: 'sepia(75%) contrast(1.05) brightness(1.02)' },
-  { id: 'warm', label: 'Warm', ctxFilter: 'sepia(25%) saturate(1.2) brightness(1.04)' },
-  { id: 'cool', label: 'Cool', ctxFilter: 'hue-rotate(15deg) saturate(0.95) brightness(1.02)' },
-  { id: 'vivid', label: 'Vivid', ctxFilter: 'saturate(1.35) contrast(1.12)' }
+export const PHOTO_FILTER_GROUPS = [
+  'Trending',
+  'Clean & Bright',
+  'Warm & Romantic',
+  'Film & Vintage',
+  'Editorial & B&W'
 ];
 
-export function resolveFilterCss(filterPreset = 'original') {
+export const PHOTO_FILTER_PRESETS = [
+  // Clean & Bright
+  { id: 'natural', label: 'Natural', group: 'Clean & Bright', ctxFilter: 'none' },
+  { id: 'korean_clean', label: 'Korean Clean', group: 'Clean & Bright', ctxFilter: 'brightness(1.08) contrast(0.96) saturate(0.94)' },
+  { id: 'ivory', label: 'Ivory', group: 'Clean & Bright', ctxFilter: 'brightness(1.06) sepia(10%) saturate(0.88) contrast(0.98)' },
+  { id: 'soft_glow', label: 'Soft Glow', group: 'Clean & Bright', ctxFilter: 'brightness(1.07) contrast(0.92) saturate(1.05)' },
+  { id: 'studio_pop', label: 'Studio Pop', group: 'Clean & Bright', ctxFilter: 'contrast(1.12) saturate(1.14) brightness(1.03)' },
+
+  // Warm & Romantic
+  { id: 'golden_hour', label: 'Golden Hour', group: 'Warm & Romantic', ctxFilter: 'sepia(24%) saturate(1.22) brightness(1.05) contrast(1.02)' },
+  { id: 'champagne', label: 'Champagne', group: 'Warm & Romantic', ctxFilter: 'sepia(18%) saturate(0.95) brightness(1.04) contrast(1.03)' },
+  { id: 'honey', label: 'Honey', group: 'Warm & Romantic', ctxFilter: 'sepia(30%) saturate(1.28) brightness(1.04) hue-rotate(-5deg)' },
+  { id: 'caramel', label: 'Caramel', group: 'Warm & Romantic', ctxFilter: 'sepia(40%) contrast(1.08) brightness(0.97) saturate(1.1)' },
+  { id: 'pastel_rose', label: 'Pastel Rose', group: 'Warm & Romantic', ctxFilter: 'brightness(1.06) contrast(0.92) saturate(0.9) hue-rotate(-10deg) sepia(12%)' },
+
+  // Film & Vintage
+  { id: 'kodak_gold', label: 'Kodak Gold', group: 'Film & Vintage', ctxFilter: 'sepia(28%) contrast(1.1) saturate(1.25) brightness(1.02)' },
+  { id: 'fuji_pro', label: 'Fuji Pro', group: 'Film & Vintage', ctxFilter: 'contrast(1.02) saturate(0.95) brightness(1.04) hue-rotate(8deg)' },
+  { id: 'portra_soft', label: 'Portra Soft', group: 'Film & Vintage', ctxFilter: 'brightness(1.05) contrast(0.92) saturate(0.92) sepia(12%)' },
+  { id: 'vintage_fade', label: 'Vintage Fade', group: 'Film & Vintage', ctxFilter: 'sepia(45%) contrast(0.9) brightness(1.04) saturate(0.82)' },
+  { id: 'polaroid', label: 'Polaroid', group: 'Film & Vintage', ctxFilter: 'sepia(32%) contrast(1.05) brightness(1.03) saturate(0.9)' },
+
+  // Editorial & B&W
+  { id: 'arctic', label: 'Arctic', group: 'Editorial & B&W', ctxFilter: 'hue-rotate(15deg) saturate(0.85) brightness(1.06) contrast(1.04)' },
+  { id: 'teal_cinema', label: 'Teal Cinema', group: 'Editorial & B&W', ctxFilter: 'hue-rotate(20deg) contrast(1.14) saturate(1.08) brightness(0.97)' },
+  { id: 'moody_dark', label: 'Moody Dark', group: 'Editorial & B&W', ctxFilter: 'brightness(0.88) contrast(1.22) saturate(0.88)' },
+  { id: 'bw_classic', label: 'B&W Classic', group: 'Editorial & B&W', ctxFilter: 'grayscale(100%) contrast(1.08)' },
+  { id: 'bw_editorial', label: 'B&W Editorial', group: 'Editorial & B&W', ctxFilter: 'grayscale(100%) contrast(1.32) brightness(0.98)' },
+
+  // Trending (.cube film emulations)
+  { id: 'original', label: 'Original', group: 'Trending', ctxFilter: 'none' },
+  { id: 'portra_400', label: 'Portra 400', group: 'Trending', ctxFilter: 'brightness(1.04) contrast(0.95) saturate(1.02) sepia(14%)' },
+  { id: 'kodak_2383', label: 'Kodak 2383', group: 'Trending', ctxFilter: 'contrast(1.18) saturate(1.12) brightness(0.98) sepia(16%)' },
+  { id: 'fuji_velvia', label: 'Fuji Velvia', group: 'Trending', ctxFilter: 'contrast(1.14) saturate(1.32) brightness(1.01)' },
+  { id: 'kodachrome_64', label: 'Kodachrome 64', group: 'Trending', ctxFilter: 'sepia(22%) contrast(1.14) saturate(1.18) brightness(0.99)' },
+  { id: 'ilford_hp5', label: 'Ilford HP5', group: 'Trending', ctxFilter: 'grayscale(100%) contrast(1.16) brightness(1.02)' }
+];
+
+export function resolveFilterCss(filterPreset = 'natural') {
   const found = PHOTO_FILTER_PRESETS.find((p) => p.id === filterPreset);
   return found ? found.ctxFilter : 'none';
 }
 
 function applyPixelFilterFallback(ctx, x, y, w, h, filterPreset) {
-  if (!filterPreset || filterPreset === 'original') return;
+  if (!filterPreset || filterPreset === 'natural' || filterPreset === 'original') return;
   try {
     const sx = Math.max(0, Math.round(x));
     const sy = Math.max(0, Math.round(y));
@@ -83,39 +137,66 @@ function applyPixelFilterFallback(ctx, x, y, w, h, filterPreset) {
     const d = imgData.data;
     const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
 
-    for (let i = 0; i < d.length; i += 4) {
-      let r = d[i];
-      let g = d[i + 1];
-      let b = d[i + 2];
-
-      if (filterPreset === 'bw') {
-        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
-        r = g = b = (gray - 128) * 1.1 + 128;
-      } else if (filterPreset === 'sepia') {
+    const adjust = (r, g, b, { br = 1, ct = 1, sat = 1, sep = 0, gray = false, rShift = 0, gShift = 0, bShift = 0 } = {}) => {
+      if (gray) {
+        const l = 0.299 * r + 0.587 * g + 0.114 * b;
+        r = g = b = l;
+      }
+      if (sep > 0) {
         const sr = r * 0.393 + g * 0.769 + b * 0.189;
         const sg = r * 0.349 + g * 0.686 + b * 0.168;
         const sb = r * 0.272 + g * 0.534 + b * 0.131;
-        r = (r * 0.25 + sr * 0.75) * 1.02;
-        g = (g * 0.25 + sg * 0.75) * 1.02;
-        b = (b * 0.25 + sb * 0.75) * 1.02;
-      } else if (filterPreset === 'warm') {
-        r = r * 1.1 + 8;
-        g = g * 1.04 + 2;
-        b = b * 0.92;
-      } else if (filterPreset === 'cool') {
-        r = r * 0.94;
-        g = g * 1.02;
-        b = b * 1.1 + 6;
-      } else if (filterPreset === 'vivid') {
-        const avg = (r + g + b) / 3;
-        r = ((avg + (r - avg) * 1.35) - 128) * 1.12 + 128;
-        g = ((avg + (g - avg) * 1.35) - 128) * 1.12 + 128;
-        b = ((avg + (b - avg) * 1.35) - 128) * 1.12 + 128;
+        r = r * (1 - sep) + sr * sep;
+        g = g * (1 - sep) + sg * sep;
+        b = b * (1 - sep) + sb * sep;
       }
+      if (sat !== 1) {
+        const avg = (r + g + b) / 3;
+        r = avg + (r - avg) * sat;
+        g = avg + (g - avg) * sat;
+        b = avg + (b - avg) * sat;
+      }
+      if (ct !== 1) {
+        r = (r - 128) * ct + 128;
+        g = (g - 128) * ct + 128;
+        b = (b - 128) * ct + 128;
+      }
+      r = r * br + rShift;
+      g = g * br + gShift;
+      b = b * br + bShift;
+      return [clamp(r), clamp(g), clamp(b)];
+    };
 
-      d[i] = clamp(r);
-      d[i + 1] = clamp(g);
-      d[i + 2] = clamp(b);
+    const paramsMap = {
+      korean_clean: { br: 1.08, ct: 0.96, sat: 0.94 },
+      ivory: { br: 1.06, ct: 0.98, sat: 0.88, sep: 0.1 },
+      soft_glow: { br: 1.07, ct: 0.92, sat: 1.05 },
+      studio_pop: { br: 1.03, ct: 1.12, sat: 1.14 },
+      golden_hour: { br: 1.05, ct: 1.02, sat: 1.22, sep: 0.24, rShift: 6 },
+      champagne: { br: 1.04, ct: 1.03, sat: 0.95, sep: 0.18 },
+      honey: { br: 1.04, ct: 1.0, sat: 1.28, sep: 0.3, rShift: 8, bShift: -4 },
+      caramel: { br: 0.97, ct: 1.08, sat: 1.1, sep: 0.4, rShift: 6 },
+      pastel_rose: { br: 1.06, ct: 0.92, sat: 0.9, sep: 0.12, rShift: 8, bShift: 4 },
+      kodak_gold: { br: 1.02, ct: 1.1, sat: 1.25, sep: 0.28, rShift: 6 },
+      fuji_pro: { br: 1.04, ct: 1.02, sat: 0.95, gShift: 4, bShift: 4 },
+      portra_soft: { br: 1.05, ct: 0.92, sat: 0.92, sep: 0.12 },
+      vintage_fade: { br: 1.04, ct: 0.9, sat: 0.82, sep: 0.45 },
+      polaroid: { br: 1.03, ct: 1.05, sat: 0.9, sep: 0.32 },
+      arctic: { br: 1.06, ct: 1.04, sat: 0.85, bShift: 10 },
+      teal_cinema: { br: 0.97, ct: 1.14, sat: 1.08, gShift: 4, bShift: 12 },
+      moody_dark: { br: 0.88, ct: 1.22, sat: 0.88 },
+      bw_classic: { gray: true, ct: 1.08 },
+      bw_editorial: { gray: true, ct: 1.32, br: 0.98 }
+    };
+
+    const params = paramsMap[filterPreset];
+    if (!params) return;
+
+    for (let i = 0; i < d.length; i += 4) {
+      const [nr, ng, nb] = adjust(d[i], d[i + 1], d[i + 2], params);
+      d[i] = nr;
+      d[i + 1] = ng;
+      d[i + 2] = nb;
     }
     ctx.putImageData(imgData, sx, sy);
   } catch {
@@ -436,15 +517,24 @@ export async function composePhotosToFrame(photos = [], options = {}) {
       drawRoundRect(ctx, slotX, slotY, slotW, slotH, radius);
       ctx.clip();
 
-      const hasCanvasFilter = 'filter' in ctx && typeof ctx.filter === 'string';
-      if (hasCanvasFilter && activeCssFilter !== 'none') {
-        ctx.filter = activeCssFilter;
-      }
-      ctx.drawImage(img, cropX, cropY, cropW, cropH, slotX, slotY, slotW, slotH);
-      if (hasCanvasFilter && activeCssFilter !== 'none') {
-        ctx.filter = 'none';
-      } else if (!hasCanvasFilter && activeCssFilter !== 'none') {
-        applyPixelFilterFallback(ctx, slotX, slotY, slotW, slotH, filterPreset);
+      const shouldFilter = filterPreset && filterPreset !== 'natural' && filterPreset !== 'original';
+      const webglFiltered = shouldFilter
+        ? applyWebGLFilter(img, filterPreset, img.naturalWidth || img.width, img.naturalHeight || img.height)
+        : null;
+
+      if (webglFiltered) {
+        ctx.drawImage(webglFiltered, cropX, cropY, cropW, cropH, slotX, slotY, slotW, slotH);
+      } else {
+        const hasCanvasFilter = 'filter' in ctx && typeof ctx.filter === 'string';
+        if (hasCanvasFilter && activeCssFilter !== 'none') {
+          ctx.filter = activeCssFilter;
+        }
+        ctx.drawImage(img, cropX, cropY, cropW, cropH, slotX, slotY, slotW, slotH);
+        if (hasCanvasFilter && activeCssFilter !== 'none') {
+          ctx.filter = 'none';
+        } else if (!hasCanvasFilter && activeCssFilter !== 'none') {
+          applyPixelFilterFallback(ctx, slotX, slotY, slotW, slotH, filterPreset);
+        }
       }
       ctx.restore();
 
