@@ -1234,8 +1234,14 @@ export default function PreviewResult({
             };
             return (
               <div className="absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 sm:p-6 gap-3 overflow-hidden">
-                {/* Top Header */}
-                <div className="relative z-20 w-full max-w-lg flex items-center justify-between text-white">
+                {/* Top Header (aligned to slot frame left/right edges) */}
+                <div
+                  style={{
+                    width: `min(100%, calc((100dvh - 220px) * ${slotW} / ${slotH}))`,
+                    maxWidth: '100%'
+                  }}
+                  className="relative z-20 flex items-center justify-between text-white"
+                >
                   <span className="text-xs sm:text-sm font-bold">
                     Focus Crop — Slot {safeSlotIdx + 1} / {orderedPhotos.length}
                   </span>
