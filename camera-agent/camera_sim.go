@@ -63,10 +63,6 @@ const cameraSimHTML = `<!doctype html>
     .cam-top { position: absolute; top: 0; left: 0; right: 0; padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: linear-gradient(to bottom, rgba(0,0,0,.65), transparent); z-index: 2; }
     .cam-pill { font-size: 12px; font-family: ui-monospace, monospace; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.2); color: #fff; }
     .cam-close { width: 38px; height: 38px; margin: 0; padding: 0; border-radius: 999px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); color: #fff; font-size: 18px; line-height: 1; }
-    .countdown-overlay { display: none; position: absolute; inset: 0; z-index: 3; align-items: center; justify-content: center; background: rgba(0,0,0,.28); pointer-events: none; }
-    .countdown-overlay.show { display: flex; }
-    .countdown-num { font-size: 128px; font-weight: 900; color: #fff; text-shadow: 0 6px 28px rgba(0,0,0,.6); animation: popScale 0.9s cubic-bezier(.2,.8,.2,1); }
-    @keyframes popScale { 0%% { transform: scale(1.45); opacity: 0; } 20%% { transform: scale(1); opacity: 1; } 85%% { transform: scale(0.95); opacity: 1; } 100%% { transform: scale(0.8); opacity: 0.2; } }
     .flash { display: none; position: absolute; inset: 0; z-index: 4; background: #fff; pointer-events: none; }
     .flash.show { display: block; animation: flashFade 0.28s ease-out forwards; }
     @keyframes flashFade { from { opacity: .9; } to { opacity: 0; } }
@@ -120,15 +116,6 @@ const cameraSimHTML = `<!doctype html>
           <input id="ftpPass" value="1234">
         </div>
       </div>
-      <div>
-        <label>Timer / Countdown</label>
-        <div class="badge-row" id="timerBadges">
-          <button type="button" class="badge" data-sec="0">0s (Instan)</button>
-          <button type="button" class="badge active" data-sec="3">3s</button>
-          <button type="button" class="badge" data-sec="5">5s</button>
-          <button type="button" class="badge" data-sec="10">10s</button>
-        </div>
-      </div>
       <button id="startBtn">Mulai Kamera</button>
       <div id="setupErr" class="status err" style="display:none;margin-top:10px;"></div>
     </div>
@@ -136,11 +123,11 @@ const cameraSimHTML = `<!doctype html>
     <div id="camView">
       <video id="video" playsinline autoplay muted></video>
       <canvas id="canvas" style="display:none;"></canvas>
-      <div id="countdownOverlay" class="countdown-overlay"><div id="countdownNum" class="countdown-num">3</div></div>
       <div id="flash" class="flash"></div>
       <div class="cam-top">
         <div id="statusBox" class="cam-pill">Siap · menunggu trigger</div>
         <div style="display:flex;gap:8px;align-items:center;">
+          <button id="flashToggleBtn" class="cam-close" aria-label="Flash" title="Toggle Flash" style="font-size:15px;">&#9889;</button>
           <button id="switchCamBtn" class="cam-close" aria-label="Ganti kamera" title="Ganti kamera" style="display:none;font-size:15px;">&#8645;</button>
           <button id="stopBtn" class="cam-close" aria-label="Tutup">&times;</button>
         </div>
@@ -166,13 +153,12 @@ const cameraSimHTML = `<!doctype html>
     const camView = document.getElementById('camView');
     const setupErr = document.getElementById('setupErr');
     const statusBox = document.getElementById('statusBox');
-    const countdownOverlay = document.getElementById('countdownOverlay');
-    const countdownNum = document.getElementById('countdownNum');
     const flashEl = document.getElementById('flash');
     const logBox = document.getElementById('logBox');
     const video = document.getElementById('video');
     const canvas = document.getElementById('canvas');
     const startBtn = document.getElementById('startBtn');
+    const flashToggleBtn = document.getElementById('flashToggleBtn');
     const switchCamBtn = document.getElementById('switchCamBtn');
     const camModalBackdrop = document.getElementById('camModalBackdrop');
     const camModalClose = document.getElementById('camModalClose');
@@ -183,8 +169,29 @@ const cameraSimHTML = `<!doctype html>
     let sse = null;
     let liveViewTimer = null;
     let liveViewWS = null;
+    let flashEnabled = false;
     let videoDevices = [];
     let currentDeviceIdx = 0;
+
+    async function applyTorchState(on) {
+      try {
+        const track = stream && stream.getVideoTracks()[0];
+        if (!track || !track.getCapabilities) return;
+        const caps = track.getCapabilities();
+        if (caps && caps.torch) {
+          await track.applyConstraints({ advanced: [{ torch: on }] });
+        }
+      } catch {}
+    }
+
+    flashToggleBtn.addEventListener('click', () => {
+      flashEnabled = !flashEnabled;
+      flashToggleBtn.style.background = flashEnabled ? '#ffffff' : 'rgba(0,0,0,.55)';
+      flashToggleBtn.style.color = flashEnabled ? '#111111' : '#ffffff';
+      statusBox.className = 'cam-pill';
+      statusBox.textContent = flashEnabled ? 'Flash: ON (saat foto)' : 'Flash: OFF';
+      addLog('Flash ' + (flashEnabled ? 'ON (saat foto)' : 'OFF'));
+    });
 
     function addLog(msg, cls = '') {
       const t = new Date().toLocaleTimeString('id-ID', { hour12: false });
@@ -205,29 +212,15 @@ const cameraSimHTML = `<!doctype html>
       sse.addEventListener('photo-ready', (e) => {
         addLog('SSE photo-ready (HD tersimpan)', 'ok');
       });
-      sse.addEventListener('remote-shutter', (e) => {
+      sse.addEventListener('remote-shutter', () => {
         if (!stream || shutterBtn.disabled) return;
         addLog('Remote trigger dari Photobooth App!', 'ok');
-        const sec = getTimerSeconds();
-        if (sec > 0) {
-          runCountdownAndCapture(sec);
-        } else {
-          shutterBtn.click();
-        }
+        shutterBtn.click();
       });
-      sse.addEventListener('timer-started', (e) => {
+      sse.addEventListener('timer-started', () => {
         if (!stream || shutterBtn.disabled) return;
-        let sec = getTimerSeconds();
-        try {
-          const data = JSON.parse(e.data || '{}');
-          if (typeof data.seconds === 'number' && data.seconds >= 0) sec = data.seconds;
-        } catch {}
-        addLog('Countdown dari Photobooth App: ' + sec + 's', 'ok');
-        if (sec > 0) {
-          runCountdownAndCapture(sec);
-        } else {
-          shutterBtn.click();
-        }
+        addLog('Trigger dari Photobooth App!', 'ok');
+        shutterBtn.click();
       });
     }
 
@@ -358,57 +351,16 @@ const cameraSimHTML = `<!doctype html>
       setupCard.style.display = 'block';
     });
 
-    let countdownTimer = null;
-    let selectedTimerSec = 3;
-
-    document.querySelectorAll('#timerBadges .badge').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('#timerBadges .badge').forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedTimerSec = parseInt(btn.dataset.sec, 10) || 0;
-      });
-    });
-
-    function getTimerSeconds() {
-      return selectedTimerSec;
-    }
-
-    function showCountdownNumber(n) {
-      countdownOverlay.classList.add('show');
-      countdownNum.textContent = String(n);
-      countdownNum.style.animation = 'none';
-      void countdownNum.offsetWidth;
-      countdownNum.style.animation = 'popScale 0.9s cubic-bezier(.2,.8,.2,1)';
-    }
-
-    function runCountdownAndCapture(seconds) {
-      if (countdownTimer) clearInterval(countdownTimer);
-      shutterBtn.disabled = true;
-      let rem = seconds;
-      statusBox.className = 'cam-pill';
-      statusBox.textContent = 'Foto dalam ' + rem + 's...';
-      showCountdownNumber(rem);
-      countdownTimer = setInterval(() => {
-        rem -= 1;
-        if (rem <= 0) {
-          clearInterval(countdownTimer);
-          countdownTimer = null;
-          countdownOverlay.classList.remove('show');
-          shutterBtn.disabled = false;
-          shutterBtn.click();
-        } else {
-          statusBox.textContent = 'Foto dalam ' + rem + 's...';
-          showCountdownNumber(rem);
-        }
-      }, 1000);
-    }
-
     shutterBtn.addEventListener('click', async () => {
       if (!stream) return;
       shutterBtn.disabled = true;
-      flashEl.classList.remove('show');
-      void flashEl.offsetWidth;
-      flashEl.classList.add('show');
+      if (flashEnabled) {
+        await applyTorchState(true);
+        flashEl.classList.remove('show');
+        void flashEl.offsetWidth;
+        flashEl.classList.add('show');
+        await new Promise((r) => setTimeout(r, 250));
+      }
       statusBox.className = 'cam-pill';
       statusBox.textContent = 'Mengirim foto...';
 
@@ -417,6 +369,9 @@ const cameraSimHTML = `<!doctype html>
       canvas.width = w;
       canvas.height = h;
       canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+      if (flashEnabled) {
+        await applyTorchState(false);
+      }
       const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
       const shotId = 'sim-' + Date.now();
 

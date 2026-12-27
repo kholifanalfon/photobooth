@@ -33,6 +33,15 @@ export default function CameraSession({
   const [isFlashing, setIsFlashing] = useState(false);
   const lastFlashAtRef = useRef(0);
   const [previewSource, setPreviewSource] = useState('webcam'); // 'webcam' | 'wireless'
+  const [previewFit, setPreviewFit] = useState('contain'); // 'contain' | 'cover'
+  const [wirelessRotate, setWirelessRotate] = useState(0); // 0 | 90 | 180 | 270
+  const [showPreviewMenu, setShowPreviewMenu] = useState(false);
+  const wirelessRotateRef = useRef(0);
+  useEffect(() => {
+    wirelessRotateRef.current = wirelessRotate;
+  }, [wirelessRotate]);
+  const wirelessImgRef = useRef(null);
+  const [wirelessMediaRatio, setWirelessMediaRatio] = useState(null);
   const previewSourceRef = useRef('webcam');
   useEffect(() => {
     previewSourceRef.current = previewSource;
@@ -63,6 +72,8 @@ export default function CameraSession({
   const [isFlashSupported, setIsFlashSupported] = useState(false);
   const [isFlashEnabled, setIsFlashEnabled] = useState(false);
   const [reviewCrop, setReviewCrop] = useState({ offsetX: 0, offsetY: 0, zoom: 1 });
+  const reviewImgRef = useRef(null);
+  const reviewSlotRef = useRef(null);
   const [isMiniPreviewOpen, setIsMiniPreviewOpen] = useState(false);
   const [isCameraPickerOpen, setIsCameraPickerOpen] = useState(false);
   const [pendingHdCount, setPendingHdCount] = useState(0);
@@ -121,6 +132,20 @@ export default function CameraSession({
 
   useEffect(() => {
     let mounted = true;
+
+    if (previewSource === 'wireless') {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      setIsVideoReady(false);
+      return () => {
+        mounted = false;
+      };
+    }
 
     async function startCamera() {
       try {
@@ -242,7 +267,7 @@ export default function CameraSession({
         streamRef.current = null;
       }
     };
-  }, [facingMode, selectedDeviceId]);
+  }, [facingMode, selectedDeviceId, previewSource]);
 
   const toggleCamera = () => {
     if (countdown !== null || poseReviewPhoto) return;
@@ -317,15 +342,38 @@ export default function CameraSession({
     setIsFlashing(true);
     audioFx.playShutterSound();
 
-    // In wireless mode, wait for the real/simulated camera photo via SSE 'photo-ready'
-    // instead of snapshotting the local webcam <video>.
-    if (previewSource === 'wireless' && localAgentUrl) {
-      setTimeout(() => setIsFlashing(false), 200);
+    // Always notify local agent (if configured) to trigger external camera / simulator
+    if (localAgentUrl) {
       fetch(`${localAgentUrl}/trigger-camera`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       }).catch(() => {});
+    }
+
+    // In wireless mode, show an instant preview from the active wireless MJPEG frame
+    // (if available) with the configured rotation, then upgrade in-place when HD 'photo-ready' arrives.
+    if (previewSource === 'wireless' && localAgentUrl) {
+      setTimeout(() => setIsFlashing(false), 200);
+      setCountdown(null);
+      const wImg = wirelessImgRef.current;
+      if (wImg && wImg.naturalWidth > 0 && wImg.naturalHeight > 0) {
+        try {
+          const deg = wirelessRotateRef.current;
+          const swap = deg === 90 || deg === 270;
+          const canvas = document.createElement('canvas');
+          canvas.width = swap ? wImg.naturalHeight : wImg.naturalWidth;
+          canvas.height = swap ? wImg.naturalWidth : wImg.naturalHeight;
+          const ctx = canvas.getContext('2d');
+          ctx.translate(canvas.width / 2, canvas.height / 2);
+          ctx.rotate((deg * Math.PI) / 180);
+          ctx.drawImage(wImg, -wImg.naturalWidth / 2, -wImg.naturalHeight / 2);
+          setPoseReviewPhoto(canvas.toDataURL('image/jpeg', 0.85));
+          setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
+        } catch {
+          // Ignore tainted canvas if any; HD photo-ready will populate Pose Review
+        }
+      }
       return;
     }
 
@@ -336,26 +384,11 @@ export default function CameraSession({
       const vW = (video && Number(video.videoWidth) > 0) ? video.videoWidth : 1280;
       const vH = (video && Number(video.videoHeight) > 0) ? video.videoHeight : 720;
 
-      // Crop video frame precisely to target slot aspect ratio (matching viewfinder visible area)
-      const videoRatio = vW / vH;
-      let cropW = vW;
-      let cropH = vH;
-      let cropX = 0;
-      let cropY = 0;
-
-      if (videoRatio > targetSlotRatio) {
-        // Video feed is wider than slot: crop left & right
-        cropH = vH;
-        cropW = Math.round(vH * targetSlotRatio);
-        cropX = Math.round((vW - cropW) / 2);
-        cropY = 0;
-      } else {
-        // Video feed is taller than slot: crop top & bottom
-        cropW = vW;
-        cropH = Math.round(vW / targetSlotRatio);
-        cropX = 0;
-        cropY = Math.round((vH - cropH) / 2);
-      }
+      // Preserve full uncropped camera frame so Pose Review can pan/crop freely
+      const cropW = vW;
+      const cropH = vH;
+      const cropX = 0;
+      const cropY = 0;
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, cropW);
@@ -593,14 +626,41 @@ export default function CameraSession({
       }
     });
 
-    es.addEventListener('photo-ready', (evt) => {
+    es.addEventListener('photo-ready', async (evt) => {
       try {
         const data = JSON.parse(evt.data);
         const shotId = data?.shotId;
-        const hdUrl = data?.filename && localAgent
+        const rawHdUrl = data?.filename && localAgent
           ? `${localAgent}/photos/${encodeURIComponent(data.filename)}`
           : (data?.url ? resolveApiUrl(data.url) : null);
-        if (!hdUrl) return;
+        if (!rawHdUrl) return;
+
+        let hdUrl = rawHdUrl;
+        const deg = wirelessRotateRef.current;
+        if (deg && deg !== 0) {
+          try {
+            hdUrl = await new Promise((resolve) => {
+              const img = new Image();
+              img.crossOrigin = 'anonymous';
+              img.onload = () => {
+                const rad = (deg * Math.PI) / 180;
+                const swap = deg === 90 || deg === 270;
+                const canvas = document.createElement('canvas');
+                canvas.width = swap ? img.naturalHeight : img.naturalWidth;
+                canvas.height = swap ? img.naturalWidth : img.naturalHeight;
+                const ctx = canvas.getContext('2d');
+                ctx.translate(canvas.width / 2, canvas.height / 2);
+                ctx.rotate(rad);
+                ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+                resolve(canvas.toDataURL('image/jpeg', 0.92));
+              };
+              img.onerror = () => resolve(rawHdUrl);
+              img.src = rawHdUrl;
+            });
+          } catch {
+            hdUrl = rawHdUrl;
+          }
+        }
 
         if (shotId && tetherShotMapRef.current.has(shotId)) {
           const slotIdx = tetherShotMapRef.current.get(shotId);
@@ -656,14 +716,6 @@ export default function CameraSession({
       audioFx.playCountdownBeep(true);
       executeShutter();
       return;
-    }
-
-    if (localAgent) {
-      fetch(`${localAgent}/sim/countdown`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ seconds: timer }),
-      }).catch(() => {});
     }
 
     setCountdown(timer);
@@ -735,7 +787,7 @@ export default function CameraSession({
         {isFlashing && <div className="absolute inset-0 bg-white z-50 pointer-events-none" />}
 
         {/* Full-bleed Video Background / Loading */}
-        {!isVideoReady && !poseReviewPhoto && (
+        {previewSource === 'webcam' && !isVideoReady && !poseReviewPhoto && (
           <div className="absolute inset-0 flex flex-col items-center justify-center text-white/70 gap-2 bg-stone-950 z-10 pointer-events-none">
             <Loader2 className="w-8 h-8 animate-spin text-white/80" />
             <span className="text-xs font-mono uppercase tracking-widest mt-1">Menyiapkan kamera...</span>
@@ -747,22 +799,91 @@ export default function CameraSession({
           autoPlay
           playsInline
           muted
-          className={`absolute inset-0 w-full h-full object-cover ${
+          className={`absolute inset-0 w-full h-full ${previewFit === 'contain' ? 'object-contain' : 'object-cover'} ${
             isMirrored ? 'scale-x-[-1]' : ''
           } transition-opacity duration-300 ${
             previewSource === 'webcam' && isVideoReady && !poseReviewPhoto ? 'opacity-100' : 'opacity-0 pointer-events-none'
           }`}
         />
 
-        {previewSource === 'wireless' && localAgentUrl && (
-          <img
-            src={`${localAgentUrl}/liveview`}
-            alt="Wireless Live Preview"
-            className={`absolute inset-0 w-full h-full object-cover ${
-              isMirrored ? 'scale-x-[-1]' : ''
-            } transition-opacity duration-300 ${!poseReviewPhoto ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
-          />
-        )}
+        {previewSource === 'wireless' && localAgentUrl && (() => {
+          const isQuarterTurn = wirelessRotate === 90 || wirelessRotate === 270;
+          return (
+            <img
+              ref={wirelessImgRef}
+              src={`${localAgentUrl}/liveview`}
+              crossOrigin="anonymous"
+              alt="Wireless Live Preview"
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                  setWirelessMediaRatio(img.naturalWidth / img.naturalHeight);
+                }
+              }}
+              className={`absolute top-1/2 left-1/2 ${previewFit === 'contain' ? 'object-contain' : 'object-cover'} transition-opacity duration-300 ${!poseReviewPhoto ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+              style={{
+                width: isQuarterTurn ? (previewFit === 'cover' ? '100vh' : '100vh') : '100%',
+                height: isQuarterTurn ? (previewFit === 'cover' ? '100vw' : '100vw') : '100%',
+                maxWidth: 'none',
+                maxHeight: 'none',
+                transform: `translate(-50%, -50%) ${isMirrored ? 'scaleX(-1) ' : ''}rotate(${wirelessRotate}deg)`,
+              }}
+            />
+          );
+        })()}
+
+        {/* Slot aspect-ratio viewfinder guide fitted to the actual camera preview area */}
+        {!poseReviewPhoto && (() => {
+          const v = videoRef.current;
+          const img = wirelessImgRef.current;
+          const rawWirelessRatio =
+            wirelessMediaRatio ||
+            (img && img.naturalWidth > 0 && img.naturalHeight > 0
+              ? img.naturalWidth / img.naturalHeight
+              : 4 / 3);
+          const mediaRatio =
+            previewSource === 'wireless'
+              ? (wirelessRotate === 90 || wirelessRotate === 270 ? 1 / rawWirelessRatio : rawWirelessRatio)
+              : v && v.videoWidth > 0 && v.videoHeight > 0
+              ? v.videoWidth / v.videoHeight
+              : 16 / 9;
+          const slotRatio = slotWidth / slotHeight;
+          const slotFitsByHeight = slotRatio <= mediaRatio;
+          return (
+            <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none overflow-hidden">
+              <div
+                className="relative flex items-center justify-center overflow-hidden"
+                style={
+                  previewFit === 'contain'
+                    ? {
+                        width: `min(100%, calc(100vh * ${mediaRatio}))`,
+                        height: `min(100%, calc(100vw / ${mediaRatio}))`,
+                      }
+                    : { width: '100%', height: '100%' }
+                }
+              >
+                <div
+                  className="relative"
+                  style={
+                    previewFit === 'contain'
+                      ? {
+                          aspectRatio: `${slotWidth} / ${slotHeight}`,
+                          height: slotFitsByHeight ? '100%' : 'auto',
+                          width: slotFitsByHeight ? 'auto' : '100%',
+                          boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.62)',
+                        }
+                      : {
+                          aspectRatio: `${slotWidth} / ${slotHeight}`,
+                          width: `min(100%, calc(100vh * ${slotWidth} / ${slotHeight}))`,
+                          height: `min(100%, calc(100vw * ${slotHeight} / ${slotWidth}))`,
+                          boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.62)',
+                        }
+                  }
+                />
+              </div>
+            </div>
+          );
+        })()}
 
         {/* Floating Top Bar */}
         <div className="relative z-20 px-4 sm:px-6 pt-4 sm:pt-5 pb-10 flex items-center justify-between gap-3 bg-gradient-to-b from-black/80 via-black/45 to-transparent">
@@ -777,16 +898,85 @@ export default function CameraSession({
             <X size={20} strokeWidth={2.5} />
             <span className="hidden sm:inline">Kembali</span>
           </button>
-          {localAgentUrl && (
+          <div className="relative shrink-0">
             <button
               type="button"
-              onClick={() => setPreviewSource((prev) => (prev === 'webcam' ? 'wireless' : 'webcam'))}
-              className="h-11 px-3 sm:px-4 rounded-full bg-black/75 hover:bg-black/90 text-white backdrop-blur-md shadow-lg flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer shrink-0 font-semibold text-xs sm:text-sm border border-white/15"
-              title="Ganti sumber live preview"
+              onClick={() => setShowPreviewMenu((prev) => !prev)}
+              className="h-11 px-3 sm:px-4 rounded-full bg-black/75 hover:bg-black/90 text-white backdrop-blur-md shadow-lg flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer font-semibold text-xs sm:text-sm border border-white/15"
+              title="Pengaturan Preview"
             >
-              {previewSource === 'wireless' ? 'Wireless' : 'Webcam'}
+              <span>{previewSource === 'wireless' ? 'Wireless' : 'Webcam'}</span>
+              <span className="text-white/50">·</span>
+              <span>{previewFit === 'contain' ? 'Fit' : 'Fill'}</span>
             </button>
-          )}
+            {showPreviewMenu && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowPreviewMenu(false)}
+                />
+                <div className="absolute left-0 top-14 z-50 w-60 rounded-2xl bg-zinc-950/95 border border-white/15 backdrop-blur-xl shadow-2xl p-3 flex flex-col gap-3 text-white text-xs">
+                {localAgentUrl && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-semibold text-white/60 uppercase tracking-wider">Sumber Kamera</span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewSource('webcam')}
+                        className={`py-2 rounded-xl font-semibold transition cursor-pointer ${previewSource === 'webcam' ? 'bg-white text-black' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                      >
+                        Webcam
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewSource('wireless')}
+                        className={`py-2 rounded-xl font-semibold transition cursor-pointer ${previewSource === 'wireless' ? 'bg-white text-black' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                      >
+                        Wireless
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-[11px] font-semibold text-white/60 uppercase tracking-wider">Mode Preview</span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewFit('contain')}
+                      className={`py-2 rounded-xl font-semibold transition cursor-pointer ${previewFit === 'contain' ? 'bg-white text-black' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                    >
+                      Fit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewFit('cover')}
+                      className={`py-2 rounded-xl font-semibold transition cursor-pointer ${previewFit === 'cover' ? 'bg-white text-black' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                    >
+                      Fill
+                    </button>
+                  </div>
+                </div>
+                {localAgentUrl && previewSource === 'wireless' && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-semibold text-white/60 uppercase tracking-wider">Rotasi Wireless</span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[0, 90, 180, 270].map((deg) => (
+                        <button
+                          key={deg}
+                          type="button"
+                          onClick={() => setWirelessRotate(deg)}
+                          className={`py-1.5 rounded-lg font-semibold transition cursor-pointer ${wirelessRotate === deg ? 'bg-white text-black' : 'bg-white/10 text-white/80 hover:bg-white/20'}`}
+                        >
+                          {deg}°
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+              </>
+            )}
+          </div>
 
           {/* Center Pill: Camera picker button & Timer */}
           <div className="flex items-center gap-1.5 bg-black/75 backdrop-blur-md p-1.5 rounded-full text-xs text-white shadow-lg min-w-0 max-w-[260px] sm:max-w-[340px]">
@@ -848,29 +1038,16 @@ export default function CameraSession({
 
         {/* Pose Review Overlay Snapshot (matches exact frame slot aspect ratio) — interactive pan & pinch crop */}
         {poseReviewPhoto && (
-          <div className="absolute inset-0 z-20 bg-black/95 flex flex-col items-center justify-center p-4 pt-16 pb-32 gap-2.5">
-            <div className="px-2.5 py-1 rounded-full bg-white/10 border border-white/15 text-[10px] font-mono font-semibold text-white/85 select-none">
-              Crop Slot #{currentPose + 1}: {slotWidth}×{slotHeight}px
-            </div>
-            <div
-              tabIndex={0}
-              aria-label="Geser dan pinch untuk crop foto"
-              style={{
-                aspectRatio: `${slotWidth} / ${slotHeight}`,
-                width: `min(92vw, calc((100dvh - 180px) * ${slotWidth} / ${slotHeight}))`,
-                maxHeight: 'calc(100dvh - 180px)',
-                borderRadius: activeSlot?.radius ? `${Math.min(28, Number(activeSlot.radius))}px` : undefined
-              }}
-              className="relative rounded-2xl overflow-hidden border-2 border-white/40 shadow-2xl touch-none cursor-grab active:cursor-grabbing focus:outline-none focus:border-emerald-400 shrink-0"
+          <div
+            className="absolute inset-0 z-20 bg-black flex items-center justify-center p-4 overflow-hidden touch-none cursor-grab active:cursor-grabbing"
             onPointerDown={(e) => {
               e.currentTarget.setPointerCapture?.(e.pointerId);
               reviewPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
               if (reviewPointersRef.current.size === 2) {
                 const pts = Array.from(reviewPointersRef.current.values());
                 reviewPinchRef.current = {
                   initialDist: getPointerDistance(pts[0], pts[1]),
-                  initialZoom: reviewCrop.zoom || 1
+                  initialZoom: reviewCrop.zoom || 1,
                 };
                 reviewDragRef.current = null;
               } else if (reviewPointersRef.current.size === 1) {
@@ -878,7 +1055,7 @@ export default function CameraSession({
                   x: e.clientX,
                   y: e.clientY,
                   offsetX: reviewCrop.offsetX || 0,
-                  offsetY: reviewCrop.offsetY || 0
+                  offsetY: reviewCrop.offsetY || 0,
                 };
               }
             }}
@@ -886,7 +1063,6 @@ export default function CameraSession({
               if (reviewPointersRef.current.has(e.pointerId)) {
                 reviewPointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
               }
-
               if (reviewPointersRef.current.size >= 2 && reviewPinchRef.current) {
                 const pts = Array.from(reviewPointersRef.current.values());
                 const currDist = getPointerDistance(pts[0], pts[1]);
@@ -900,7 +1076,6 @@ export default function CameraSession({
                 setReviewCrop((prev) => ({ ...prev, zoom: nextZoom }));
                 return;
               }
-
               if (reviewPointersRef.current.size === 1 && reviewDragRef.current) {
                 const rawDx = e.clientX - reviewDragRef.current.x;
                 const rawDy = e.clientY - reviewDragRef.current.y;
@@ -909,30 +1084,48 @@ export default function CameraSession({
                   reviewDragRef.current.offsetY,
                   rawDx,
                   rawDy,
-                  120
+                  180
                 );
-                setReviewCrop((prev) => ({
-                  ...prev,
-                  zoom: (prev.zoom || 1) <= 1 && (Math.abs(rawDx) > 4 || Math.abs(rawDy) > 4) ? 1.2 : prev.zoom,
-                  offsetX,
-                  offsetY
-                }));
+                // Clamp so the photo always covers 100% of the fixed slot frame (no black gaps)
+                let clampedX = offsetX;
+                let clampedY = offsetY;
+                const imgEl = reviewImgRef.current;
+                const slotEl = reviewSlotRef.current;
+                if (imgEl && slotEl && imgEl.naturalWidth > 0 && imgEl.naturalHeight > 0) {
+                  const slotRect = slotEl.getBoundingClientRect();
+                  const parentRect = imgEl.parentElement.getBoundingClientRect();
+                  const z = reviewCrop.zoom || 1;
+                  const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
+                  const parentRatio = parentRect.width / Math.max(1, parentRect.height);
+                  const containW = imgRatio > parentRatio ? parentRect.width : parentRect.height * imgRatio;
+                  const containH = imgRatio > parentRatio ? parentRect.width / imgRatio : parentRect.height;
+                  const coverScale = Math.max(1, (slotRect.width + 2) / Math.max(1, containW), (slotRect.height + 2) / Math.max(1, containH));
+                  const baseW = containW * coverScale;
+                  const baseH = containH * coverScale;
+                  const maxShiftX = Math.max(0, (baseW * z - slotRect.width) / 2);
+                  const maxShiftY = Math.max(0, (baseH * z - slotRect.height) / 2);
+                  const centerDiffX = (slotRect.left + slotRect.width / 2) - (parentRect.left + parentRect.width / 2);
+                  const centerDiffY = (slotRect.top + slotRect.height / 2) - (parentRect.top + parentRect.height / 2);
+                  const denomX = -0.35 * parentRect.width;
+                  const denomY = -0.35 * parentRect.height;
+                  if (denomX !== 0) {
+                    const a = (centerDiffX - maxShiftX) / denomX;
+                    const b = (centerDiffX + maxShiftX) / denomX;
+                    clampedX = clampCropValue(offsetX, Math.min(a, b), Math.max(a, b));
+                  }
+                  if (denomY !== 0) {
+                    const a = (centerDiffY - maxShiftY) / denomY;
+                    const b = (centerDiffY + maxShiftY) / denomY;
+                    clampedY = clampCropValue(offsetY, Math.min(a, b), Math.max(a, b));
+                  }
+                }
+                setReviewCrop((prev) => ({ ...prev, offsetX: clampedX, offsetY: clampedY }));
               }
             }}
             onPointerUp={(e) => {
               reviewPointersRef.current.delete(e.pointerId);
               if (reviewPointersRef.current.size < 2) reviewPinchRef.current = null;
-              if (reviewPointersRef.current.size === 1) {
-                const remaining = Array.from(reviewPointersRef.current.values())[0];
-                reviewDragRef.current = {
-                  x: remaining.x,
-                  y: remaining.y,
-                  offsetX: reviewCrop.offsetX || 0,
-                  offsetY: reviewCrop.offsetY || 0
-                };
-              } else if (reviewPointersRef.current.size === 0) {
-                reviewDragRef.current = null;
-              }
+              if (reviewPointersRef.current.size === 0) reviewDragRef.current = null;
             }}
             onPointerCancel={(e) => {
               reviewPointersRef.current.delete(e.pointerId);
@@ -944,45 +1137,53 @@ export default function CameraSession({
               const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
               setReviewCrop((prev) => ({
                 ...prev,
-                zoom: clampCropValue(Number(((prev.zoom || 1) + step).toFixed(3)), 1, 2.5)
+                zoom: clampCropValue(Number(((prev.zoom || 1) + step).toFixed(3)), 1, 2.5),
               }));
             }}
-            onKeyDown={(e) => {
-              const nudge = e.shiftKey ? 0.02 : 0.08;
-              if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                setReviewCrop((prev) => ({ ...prev, offsetX: clampCropValue(prev.offsetX - nudge, -1, 1) }));
-              } else if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                setReviewCrop((prev) => ({ ...prev, offsetX: clampCropValue(prev.offsetX + nudge, -1, 1) }));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setReviewCrop((prev) => ({ ...prev, offsetY: clampCropValue(prev.offsetY - nudge, -1, 1) }));
-              } else if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setReviewCrop((prev) => ({ ...prev, offsetY: clampCropValue(prev.offsetY + nudge, -1, 1) }));
-              } else if (e.key === '+' || e.key === '=') {
-                e.preventDefault();
-                setReviewCrop((prev) => ({ ...prev, zoom: clampCropValue(Number((prev.zoom + 0.1).toFixed(2)), 1, 2.5) }));
-              } else if (e.key === '-' || e.key === '_') {
-                e.preventDefault();
-                setReviewCrop((prev) => ({ ...prev, zoom: clampCropValue(Number((prev.zoom - 0.1).toFixed(2)), 1, 2.5) }));
-              } else if (e.key === '0') {
-                e.preventDefault();
-                setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 });
-              }
-            }}
           >
+            {/* Moving full photo behind the fixed slot frame */}
             <img
+              ref={reviewImgRef}
               src={poseReviewPhoto}
               alt="Review Pose"
               draggable={false}
-              className="w-full h-full object-cover pointer-events-none select-none"
+              onLoad={(e) => {
+                const imgEl = e.currentTarget;
+                const slotEl = reviewSlotRef.current;
+                if (!slotEl || !imgEl.naturalWidth || !imgEl.naturalHeight) return;
+                const slotRect = slotEl.getBoundingClientRect();
+                const parentRect = imgEl.parentElement.getBoundingClientRect();
+                const imgRatio = imgEl.naturalWidth / imgEl.naturalHeight;
+                const parentRatio = parentRect.width / Math.max(1, parentRect.height);
+                const containW = imgRatio > parentRatio ? parentRect.width : parentRect.height * imgRatio;
+                const containH = imgRatio > parentRatio ? parentRect.width / imgRatio : parentRect.height;
+                const coverScale = Math.max(1, (slotRect.width + 2) / Math.max(1, containW), (slotRect.height + 2) / Math.max(1, containH));
+                imgEl.dataset.coverScale = String(coverScale);
+                imgEl.style.transform = `translate(${-(reviewCrop.offsetX || 0) * 35}%, ${-(reviewCrop.offsetY || 0) * 35}%) scale(${coverScale * (reviewCrop.zoom || 1)})`;
+              }}
+              className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
               style={{
                 transformOrigin: 'center center',
-                transform: `scale(${reviewCrop.zoom || 1}) translate(${-(reviewCrop.offsetX || 0) * (((reviewCrop.zoom || 1) - 1) / (2 * (reviewCrop.zoom || 1))) * 100}%, ${-(reviewCrop.offsetY || 0) * (((reviewCrop.zoom || 1) - 1) / (2 * (reviewCrop.zoom || 1))) * 100}%)`
+                transform: `translate(${-(reviewCrop.offsetX || 0) * 35}%, ${-(reviewCrop.offsetY || 0) * 35}%) scale(${Number(reviewImgRef.current?.dataset?.coverScale || 1) * (reviewCrop.zoom || 1)})`,
               }}
             />
+
+            {/* Fixed, immovable slot frame overlay with dark translucent outer mask */}
+            <div
+              ref={reviewSlotRef}
+              aria-hidden="true"
+              style={{
+                aspectRatio: `${slotWidth} / ${slotHeight}`,
+                width: `min(92vw, calc((100dvh - 180px) * ${slotWidth} / ${slotHeight}))`,
+                maxHeight: 'calc(100dvh - 180px)',
+                borderRadius: activeSlot?.radius ? `${Math.min(28, Number(activeSlot.radius))}px` : undefined,
+                boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.65)',
+              }}
+              className="relative z-10 rounded-2xl border-2 border-white/60 pointer-events-none shrink-0"
+            >
+              <div className="absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-1 rounded-full bg-black/70 border border-white/15 text-[10px] font-mono font-semibold text-white/90 select-none backdrop-blur-md pointer-events-none">
+                Crop Slot #{currentPose + 1}: {slotWidth}×{slotHeight}px
+              </div>
             </div>
           </div>
         )}
