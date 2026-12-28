@@ -9,14 +9,10 @@ import {
   Check,
   Upload,
   Image as ImageIcon,
-  CheckCircle2,
   AlertCircle,
   Sliders,
   Sparkles,
-  Edit3,
-  FileText,
   Search,
-  Globe,
   Calendar
 } from 'lucide-react';
 import { PAPER_PRESETS, SLOT_PRESETS } from '../constants/framePresets.js';
@@ -304,21 +300,15 @@ export default function FrameManagerModal({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 sm:px-6 sm:py-4 border-b border-zinc-200 bg-zinc-50 shrink-0">
           <div className="flex items-center justify-between gap-3 min-w-0">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-800 shrink-0">
-                <Layers size={17} />
-              </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <h2 id="frame-manager-title" className="text-sm sm:text-base font-semibold tracking-tight text-zinc-900 leading-tight truncate">
+                  <h2 id="frame-manager-title" className="text-xl font-bold tracking-tight text-zinc-900 leading-tight truncate">
                     Kelola Frame
                   </h2>
-                  <span className="text-[11px] font-mono tabular-nums text-zinc-500 whitespace-nowrap shrink-0">
+                  <span className="text-xs tabular-nums text-zinc-500 whitespace-nowrap shrink-0">
                     {rawFrames.length} desain · {activeCount} aktif
                   </span>
                 </div>
-                <p className="hidden sm:block text-xs text-zinc-500 mt-0.5">
-                  Katalog desain, ukuran kertas, dan pemetaan slot foto.
-                </p>
               </div>
             </div>
 
@@ -478,18 +468,14 @@ export default function FrameManagerModal({
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.15, delay: Math.min(idx * 0.03, 0.25) }}
-                    className={`flex flex-col bg-white hover:bg-zinc-100 border rounded-2xl overflow-hidden shadow-md transition-all group ${
-                      isSelected
-                        ? 'border-zinc-200 hover:border-zinc-300'
-                        : f.enabled
-                        ? 'border-zinc-200 hover:border-zinc-300'
-                        : 'border-zinc-200 opacity-70 hover:opacity-100'
+                    className={`flex flex-col bg-white border rounded-2xl overflow-hidden group ${
+                      f.enabled ? 'border-zinc-200' : 'border-zinc-200 opacity-70 hover:opacity-100'
                     }`}
                   >
                     {/* Compact Visual Canvas Thumbnail dengan explicit height dan aspect-ratio */}
                     <div
                       onClick={() => openEditorForFrame(f.id)}
-                      className="relative w-full h-36 sm:h-40 bg-zinc-100 flex items-center justify-center p-2.5 cursor-pointer group/thumb overflow-hidden select-none"
+                      className="relative w-full h-56 bg-zinc-100 flex items-center justify-center p-4 cursor-pointer group/thumb overflow-hidden select-none"
                     >
                       {/* Frame Container with strict dynamic aspect ratio and explicit height */}
                       <div
@@ -499,7 +485,7 @@ export default function FrameManagerModal({
                           maxHeight: '100%',
                           maxWidth: '100%'
                         }}
-                        className="relative rounded-md overflow-hidden border border-zinc-200 shadow-md bg-white flex items-center justify-center transition-transform group-hover/thumb:scale-105"
+                        className="relative overflow-hidden bg-white shadow-[0_8px_20px_-8px_rgba(24,24,27,0.35)] flex items-center justify-center"
                       >
                         {/* Background custom frame image with resolveApiUrl & fallback */}
                         {f.imageUrl ? (
@@ -534,9 +520,10 @@ export default function FrameManagerModal({
                                   width: `${widthPct}%`,
                                   height: `${heightPct}%`
                                 }}
-                                className="absolute border border-rose-400/90 bg-rose-500/25 flex items-center justify-center"
+                                className="absolute overflow-hidden bg-zinc-300 flex items-end justify-start"
                               >
-                                <span className="text-[8px] font-bold text-white bg-rose-600/90 px-1 rounded-xs shadow-xs">
+                                <img src={`/samples/pose${(Number(slot.photoIndex ?? sIdx) % 3) + 1}.jpg`} alt="" className="absolute inset-0 w-full h-full object-cover object-[50%_35%]" />
+                                <span className="relative bg-white px-1 text-[9px] font-bold text-zinc-900">
                                   {sIdx + 1}
                                 </span>
                               </div>
@@ -545,16 +532,8 @@ export default function FrameManagerModal({
                         </div>
                       </div>
 
-                      {/* Status dot in thumbnail corner */}
-                      <span
-                        className={`absolute top-2 right-2 w-2.5 h-2.5 rounded-full border border-zinc-900 z-30 ${
-                          f.enabled ? 'bg-emerald-500 shadow-xs shadow-emerald-500/50' : 'bg-zinc-600'
-                        }`}
-                        title={f.enabled ? 'Frame Aktif untuk Tamu' : 'Frame Nonaktif'}
-                      />
-
                       {/* Hover Overlay CTA */}
-                      <div className="absolute inset-0 bg-zinc-50 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-zinc-900 font-bold text-xs pointer-events-none z-40">
+                      <div className="absolute inset-0 bg-white/85 opacity-0 group-hover/thumb:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-zinc-900 font-bold text-xs pointer-events-none z-40">
                         <Sliders size={14} className="text-rose-600" />
                         <span>Klik untuk Atur Slot</span>
                       </div>
@@ -564,52 +543,22 @@ export default function FrameManagerModal({
                     <div className="p-3 space-y-2.5 flex-1 flex flex-col justify-between">
                       <div className="space-y-2">
                         {/* Editable Name Input */}
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={f.name || ''}
-                            onChange={(e) => updateFrameAtIndex(globalIndex, { name: e.target.value })}
-                            placeholder="Nama Desain Frame"
-                            className="w-full text-xs font-bold text-zinc-900 bg-zinc-50 hover:bg-white focus:bg-white border border-zinc-200 focus:border-rose-500 rounded-lg px-2 py-1 outline-none transition-colors"
-                          />
-                          <Edit3 size={12} className="text-zinc-500 shrink-0 pointer-events-none" />
-                        </div>
+                        <input
+                          type="text"
+                          value={f.name || ''}
+                          onChange={(e) => updateFrameAtIndex(globalIndex, { name: e.target.value })}
+                          placeholder="Nama Desain Frame"
+                          aria-label="Nama Desain Frame"
+                          className="w-full -mx-1 px-1 py-0.5 text-sm font-bold text-zinc-900 bg-transparent border border-transparent hover:border-zinc-300 focus:border-rose-500 rounded-lg outline-none transition-colors"
+                        />
 
-                        {/* Badges: Paper size, Slot count, Dimensions, and Global/Event assignment */}
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                          <span className="font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200 px-2 py-0.5 rounded-md flex items-center gap-1">
-                            <FileText size={10} className="text-zinc-500" />
-                            <span>{paperBadgeLabel}</span>
-                          </span>
-                          <span className="font-semibold bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded-md">
-                            {slotCount} Slot Foto
-                          </span>
-                          <span className="font-mono text-zinc-500">
-                            {frameW} × {frameH} px
-                          </span>
-
-                          {/* Event Assignment Badge */}
-                          {isGlobal ? (
-                            <span
-                              className="font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded-md flex items-center gap-1"
-                              title="Tersedia untuk Semua Event (Global)"
-                            >
-                              <Globe size={10} className="text-indigo-600" />
-                              <span>Global</span>
-                            </span>
-                          ) : (
-                            <span
-                              className="font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md flex items-center gap-1"
-                              title={`Ditugaskan ke ${assignedCount} Event`}
-                            >
-                              <Calendar size={10} className="text-amber-400" />
-                              <span>{assignedCount} Event</span>
-                            </span>
-                          )}
-                        </div>
+                        <p className="text-xs text-zinc-500 leading-relaxed">
+                          <span>{paperBadgeLabel}</span> · <span>{`${slotCount} Slot Foto`}</span> · <span>{`${frameW} × ${frameH} px`}</span>
+                          {!isGlobal && <> · <span>{`${assignedCount} Event`}</span></>}
+                        </p>
 
                         {/* Penugasan Event / Global Event toggle */}
-                        <div className="pt-2 border-t border-zinc-200 space-y-2 text-[11px]">
+                        <div className="pt-2 border-t border-zinc-200 space-y-2 text-xs">
                           <div className="flex items-center justify-between">
                             <label className="font-medium text-zinc-700 flex items-center gap-1.5 cursor-pointer select-none">
                               <input
@@ -626,12 +575,6 @@ export default function FrameManagerModal({
                               />
                               <span>Tersedia untuk Semua Event (Global)</span>
                             </label>
-                            {isGlobal && (
-                              <span className="text-[10px] font-semibold text-indigo-400 flex items-center gap-1 shrink-0">
-                                <Globe size={11} />
-                                <span>Semua Event</span>
-                              </span>
-                            )}
                           </div>
 
                           {/* When not global: show event checklist */}
@@ -639,10 +582,10 @@ export default function FrameManagerModal({
                             <div className="bg-zinc-100 p-2.5 rounded-xl border border-zinc-200/70 space-y-1.5">
                               <div className="flex items-center justify-between text-[10px] font-semibold text-zinc-500">
                                 <span className="flex items-center gap-1">
-                                  <Calendar size={11} className="text-amber-400" />
+                                  <Calendar size={11} className="text-amber-700" />
                                   <span>Penugasan Event:</span>
                                 </span>
-                                <span className="text-amber-300">
+                                <span className="text-amber-700">
                                   {assignedCount} dipilih
                                 </span>
                               </div>
@@ -674,7 +617,7 @@ export default function FrameManagerModal({
                                           }}
                                           className="w-3.5 h-3.5 accent-rose-500 rounded cursor-pointer"
                                         />
-                                        <span className="truncate text-[11px]">{ev.name || ev.id}</span>
+                                        <span className="truncate text-xs">{ev.name || ev.id}</span>
                                       </label>
                                     );
                                   })}
@@ -686,7 +629,7 @@ export default function FrameManagerModal({
                       </div>
 
                       {/* Toggle: Aktif untuk Tamu */}
-                      <div className="pt-2 border-t border-zinc-200 flex items-center justify-between text-[11px]">
+                      <div className="pt-2 border-t border-zinc-200 flex items-center justify-between text-xs">
                         <label className="font-medium text-zinc-700 flex items-center gap-1.5 cursor-pointer">
                           <input
                             type="checkbox"
@@ -696,12 +639,6 @@ export default function FrameManagerModal({
                           />
                           <span>{f.enabled ? 'Aktif untuk Tamu' : 'Nonaktif (Disembunyikan)'}</span>
                         </label>
-                        {f.enabled && (
-                          <span className="text-[10px] font-semibold text-emerald-600 flex items-center gap-1">
-                            <CheckCircle2 size={12} />
-                            <span>Aktif</span>
-                          </span>
-                        )}
                       </div>
                     </div>
 
@@ -710,7 +647,7 @@ export default function FrameManagerModal({
                       <button
                         type="button"
                         onClick={() => openEditorForFrame(f.id)}
-                        className="flex-1 py-1.5 px-2 bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-98"
+                        className="flex-1 py-1.5 px-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-98"
                       >
                         <Sliders size={13} />
                         <span>Atur Slot Foto</span>
@@ -779,13 +716,13 @@ export default function FrameManagerModal({
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-2xl border border-zinc-200 text-center space-y-4 text-white"
+              className="w-full max-w-sm bg-white rounded-2xl p-5 shadow-2xl border border-zinc-200 text-center space-y-4 text-zinc-900"
             >
               <div className="w-12 h-12 rounded-full bg-rose-500/20 text-rose-600 border border-rose-500/30 flex items-center justify-center mx-auto">
                 <Trash2 size={22} />
               </div>
               <div className="space-y-1">
-                <h3 className="font-bold text-base text-white">Hapus Desain Frame?</h3>
+                <h3 className="font-bold text-base text-zinc-900">Hapus Desain Frame?</h3>
                 <p className="text-xs text-zinc-500">
                   Frame <strong className="text-zinc-800">"{deleteConfirmFrame.name}"</strong> akan dihapus dari sistem beserta file gambarnya.
                 </p>

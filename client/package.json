@@ -9,6 +9,8 @@
     "test": "node --test test/**/*.test.js"
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.1",
+    "@fontsource-variable/figtree": "^6.0.0",
     "@mmote/niimbluelib": "^0.47.1",
     "clsx": "^2.1.1",
     "framer-motion": "^11.2.10",

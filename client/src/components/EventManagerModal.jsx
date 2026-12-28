@@ -11,12 +11,9 @@ import {
   AlertCircle,
   ArrowLeft,
   Search,
-  Palette,
   Video,
   Printer,
-  Sparkles,
   Loader2,
-  Heart,
   FileText,
   Upload
 } from 'lucide-react';
@@ -345,16 +342,10 @@ export default function EventManagerModal({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/80">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shadow-inner">
-              <Calendar className="w-5 h-5" />
-            </div>
             <div>
               <h2 id="event-manager-title" className="text-xl font-bold text-slate-900 tracking-tight">
                 Manajemen Event
               </h2>
-              <p className="text-xs text-slate-500">
-                Kelola konfigurasi multi-event, tema, video background, dan printer untuk setiap perayaan
-              </p>
             </div>
           </div>
 
@@ -466,75 +457,27 @@ export default function EventManagerModal({
                     >
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                         <div className="space-y-1 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-bold text-slate-900 text-base">
-                              {evt.name}
-                            </h3>
-                            {evt.isDefault && (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
-                                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
-                                <span>Default</span>
-                              </span>
-                            )}
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
-                                evt.status === 'ACTIVE'
-                                  ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
-                                  : 'bg-slate-100 text-slate-600 border border-slate-200'
-                              }`}
-                            >
-                              {evt.status || 'ACTIVE'}
-                            </span>
-                            {isCurrent && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-700 border border-rose-200">
-                                Aktif Saat Ini
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="flex items-center gap-2 text-xs text-slate-500 font-mono">
-                            <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-600">
-                              /{evt.slug}
-                            </span>
-                          </div>
+                          <h3 className="font-bold text-slate-900 text-lg">{evt.name}</h3>
+                          <p className="text-xs text-slate-600">
+                            <span className={evt.status === 'ACTIVE' ? 'font-semibold text-emerald-700' : 'font-semibold text-slate-500'}>{evt.status || 'ACTIVE'}</span>
+                            {evt.isDefault && <> · <span>Default</span></>}
+                            {isCurrent && <> · <span className="font-semibold text-rose-700">Aktif Saat Ini</span></>}
+                          </p>
 
                           {evt.description && (
-                            <p className="text-sm text-slate-600 mt-1 line-clamp-2">
-                              {evt.description}
-                            </p>
+                            <p className="text-sm text-slate-600 line-clamp-2">{evt.description}</p>
                           )}
 
-                          {/* Meta Information */}
-                          <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-slate-500">
-                            {cfg.theme && (
-                              <span className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md text-slate-700">
-                                <Palette className="w-3 h-3 text-slate-400" />
-                                <span>Tema: {cfg.theme === 'wedding' ? 'Pernikahan' : 'Umum'}</span>
-                              </span>
-                            )}
-                            {cfg.eventDate && (
-                              <span className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md text-slate-700">
-                                <Calendar className="w-3 h-3 text-slate-400" />
-                                <span>{cfg.eventDate}</span>
-                              </span>
-                            )}
-                            {cfg.coupleNames && (
-                              <span className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md text-slate-700">
-                                <Heart className="w-3 h-3 text-rose-400" />
-                                <span>{cfg.coupleNames}</span>
-                              </span>
-                            )}
-                            {videoBg && (
-                              <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 px-2 py-0.5 rounded-md border border-rose-100">
-                                <Video className="w-3 h-3" />
-                                <span>Video Background</span>
-                              </span>
-                            )}
-                            <span className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-md text-slate-700">
-                              <Printer className="w-3 h-3 text-slate-400" />
-                              <span>{cfg.printCopies || 1}x cetak ({cfg.paperSize || '4R'})</span>
-                            </span>
-                          </div>
+                          <p className="text-xs text-slate-500 leading-relaxed">
+                            {[
+                              `/${evt.slug}`,
+                              cfg.theme && `Tema: ${cfg.theme === 'wedding' ? 'Pernikahan' : 'Umum'}`,
+                              cfg.eventDate,
+                              cfg.coupleNames,
+                              videoBg && 'Video Background',
+                              `${cfg.printCopies || 1}x cetak (${cfg.paperSize || '4R'})`
+                            ].filter(Boolean).join(' · ')}
+                          </p>
                         </div>
 
                         {/* Action Buttons */}
@@ -553,7 +496,7 @@ export default function EventManagerModal({
                           <button
                             type="button"
                             onClick={() => handleStartEdit(evt)}
-                            className="px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-50 border border-blue-200 rounded-lg transition flex items-center gap-1"
+                            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 border border-slate-300 rounded-lg transition flex items-center gap-1"
                             title="Edit Event"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
@@ -696,7 +639,6 @@ export default function EventManagerModal({
               {/* Section 2: Konfigurasi Branding & Teks */}
               <div className="space-y-4">
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 border-b border-slate-100 pb-2">
-                  <Sparkles className="w-4 h-4 text-rose-500" />
                   <span>Branding & Teks Landing Page</span>
                 </div>
 

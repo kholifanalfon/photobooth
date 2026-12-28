@@ -10,7 +10,6 @@ import {
   AlignRight,
   Maximize2,
   Type,
-  Sparkles,
   Image as ImageIcon,
 } from 'lucide-react';
 import {
@@ -292,7 +291,6 @@ export function FrameRightInspector({
 
             <div className="space-y-1.5 border-t border-zinc-200 pt-3">
               <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
-                <Sparkles size={11} className="text-amber-600" />
                 <span>Mirror Sumber Foto</span>
               </label>
               <select

@@ -122,20 +122,19 @@ test('LandingPage Component Rendering & Markup Structure', async (t) => {
       'Must include prompt instruction'
     );
     assert.ok(html.includes('Mulai Sekarang'), 'Must include CTA button text');
-    assert.ok(html.includes('lucide-sparkles'), 'Must render Sparkles icon');
     assert.ok(html.includes('lucide-camera'), 'Must render Camera icon');
-    assert.ok(html.includes('lucide-gift'), 'Must render Gift icon');
+    assert.ok(html.includes('Contoh hasil cetak'), 'Must show the sample print strip');
   });
 
-  await t.test('renders interactive gift box element with accessibility attributes', () => {
+  await t.test('renders interactive print strip with accessibility attributes', () => {
     const html = renderToStaticMarkup(
       React.createElement(LandingPage, { onStartSession: () => {} })
     );
 
     assert.ok(html.includes('role="button"'), 'Gift container should have button role');
     assert.ok(
-      html.includes('aria-label="Buka Kotak Hadiah"') || html.includes('aria-label="Kotak Hadiah Photobooth"'),
-      'Gift container should have descriptive aria-label'
+      html.includes('aria-label="Mulai sesi foto"'),
+      'Print strip should have descriptive aria-label'
     );
     assert.ok(html.includes('tabindex="0"'), 'Gift container must be keyboard focusable');
   });

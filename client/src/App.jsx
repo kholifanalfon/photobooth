@@ -21,8 +21,8 @@ import {
 } from './utils/adminSession.js';
 
 const DEFAULT_LANDING_CONFIG = {
-  title: 'Capture The Magic! ✨',
-  subtitle: 'Sentuh tombol untuk membuka kotak hadiah dan memulai sesi fotomu.',
+  title: 'Abadikan momenmu',
+  subtitle: 'Sentuh tombol untuk memulai sesi fotomu.',
   eventDate: 'Saturday, 17 October 2026',
   coupleNames: 'Kevin & Sheila',
   footerText: 'Scan QR di hasil cetak untuk mengunduh fotomu • Free high-res download',

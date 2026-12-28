@@ -97,11 +97,11 @@ test('PrinterConfigModal - Thermal Label & Printer Suite', async (t) => {
     // Label Sensor & Type Controls
     assert.ok(markup.includes('Sensor &amp; Jenis Kertas:') || markup.includes('Sensor & Jenis Kertas:'));
     assert.ok(markup.includes('Gap Putih'));
-    assert.ok(markup.includes('Transparan ✨'));
+    assert.ok(markup.includes('Transparan'));
 
     // Safe Margin Controls
     assert.ok(markup.includes('Margin Aman (Safe Margin):'));
-    assert.ok(markup.includes('1.5 mm ✨'));
+    assert.ok(markup.includes('1.5 mm'));
     assert.ok(markup.includes('Batas Aman 1.5 mm'));
 
     // Orientation Controls
@@ -111,14 +111,14 @@ test('PrinterConfigModal - Thermal Label & Printer Suite', async (t) => {
 
     // Fit & Auto-Rotate Controls
     assert.ok(markup.includes('Penyesuaian Stiker:'));
-    assert.ok(markup.includes('Muat Utuh ✨'));
+    assert.ok(markup.includes('Muat Utuh'));
     assert.ok(markup.includes('Rotasi Otomatis (90°)'));
 
     // Thermal Quality Controls
     assert.ok(markup.includes('Kualitas Foto Thermal (Anti-Gelap)'));
     assert.ok(markup.includes('Atkinson Tone Mapping'));
-    assert.ok(markup.includes('Cerah / Kiosk ✨ (+22)'));
-    assert.ok(markup.includes('2 - Sedang ✨ (Rekomendasi)'));
+    assert.ok(markup.includes('Cerah / Kiosk (+22)'));
+    assert.ok(markup.includes('2 - Sedang (Rekomendasi)'));
 
     // Printer Model Selection Controls
     assert.ok(markup.includes('Model &amp; Tipe Printer:') || markup.includes('Model & Tipe Printer:'));
@@ -155,6 +155,6 @@ test('PrinterConfigModal - Thermal Label & Printer Suite', async (t) => {
       })
     );
     assert.ok(markup.includes('Mode Stiker Transparan Aktif'));
-    assert.ok(markup.includes('Stiker Transparan ✨'));
+    assert.ok(markup.includes('Stiker Transparan'));
   });
 });

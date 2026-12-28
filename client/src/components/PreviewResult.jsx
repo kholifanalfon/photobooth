@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Printer, QrCode, RefreshCcw, CheckCircle2, AlertCircle, Loader2, Layers, Image as ImageIcon, Check, SlidersHorizontal, Sparkles, Move, RotateCcw, ArrowLeftRight, ChevronDown } from 'lucide-react';
+import { Printer, QrCode, RefreshCcw, CheckCircle2, AlertCircle, Loader2, Layers, Image as ImageIcon, Check, SlidersHorizontal, Move, RotateCcw, ArrowLeftRight, ChevronDown } from 'lucide-react';
 import { composePhotosToFrame, renderPhotoToPaper, PHOTO_FILTER_PRESETS, PHOTO_FILTER_GROUPS } from '../utils/canvasCompositor.js';
 import {
   clampCropValue,
@@ -1544,7 +1544,6 @@ export default function PreviewResult({
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
-              <Sparkles size={13} className={activeStudioTab === 'filters' ? 'text-rose-500' : 'text-slate-400'} />
               <span>Filters</span>
             </button>
             <button

@@ -54,24 +54,24 @@ export const THEME_PRESETS = {
   general: {
     id: 'general',
     name: 'Umum & Ceria',
-    description: 'Tema ceria, universal dan menyenangkan dengan nuansa rose & amber.',
-    defaultTitle: 'Capture The Magic! ✨',
-    defaultSubtitle: 'Sentuh tombol untuk membuka kotak hadiah dan memulai sesi fotomu.',
+    description: 'Tema ceria, universal dan menyenangkan dengan warna merah tirai booth.',
+    defaultTitle: 'Abadikan momenmu',
+    defaultSubtitle: 'Sentuh tombol untuk memulai sesi fotomu.',
     bgClass: 'bg-slate-50',
     headingClass: 'text-slate-800',
     subheadingClass: 'text-slate-600',
-    btnClass: 'bg-rose-500 hover:bg-rose-600 text-white shadow-rose-200'
+    btnClass: 'bg-rose-600 hover:bg-rose-700 text-white'
   },
   wedding: {
     id: 'wedding',
     name: 'Pernikahan Romantis',
     description: 'Nuansa romantis, elegan dan mewah untuk pesta pernikahan dan tunangan.',
-    defaultTitle: 'The Wedding Celebration 💍',
+    defaultTitle: 'The Wedding Celebration',
     defaultSubtitle: 'Abadikan momen bahagia dan penuh cinta di hari istimewa ini.',
     bgClass: 'bg-slate-50',
     headingClass: 'text-rose-950 font-serif',
     subheadingClass: 'text-rose-800/80 font-serif',
-    btnClass: 'bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white shadow-rose-300'
+    btnClass: 'bg-rose-600 hover:bg-rose-700 text-white'
   }
 };
 
@@ -745,7 +745,6 @@ export default function LandingConfigDrawer({
                       : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  <Sparkles size={14} className={activeTab === 'media_theme' ? 'text-rose-500' : 'text-slate-400'} />
                   <span>Media & Tema</span>
                 </button>
                 <button
@@ -823,7 +822,7 @@ export default function LandingConfigDrawer({
                             onUpdateConfig({ isTitleCustom: true });
                             handleTitleChange(e);
                           }}
-                          placeholder="Contoh: The Wedding Celebration 💍"
+                          placeholder="Contoh: The Wedding Celebration"
                           className="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-300 focus:outline-none focus:border-rose-500 focus:ring-1 focus:ring-rose-500 font-medium"
                         />
                       </div>
@@ -847,7 +846,6 @@ export default function LandingConfigDrawer({
                       {/* Frame Accent Details */}
                       <div className="p-3 bg-rose-50/50 border border-rose-200/70 rounded-xl space-y-2.5">
                         <div className="text-[11px] font-bold text-rose-950 flex items-center gap-1.5">
-                          <Sparkles size={12} className="text-rose-500" />
                           <span>Teks Aksen Bingkai Video</span>
                         </div>
                         <div>
@@ -1505,7 +1503,6 @@ export default function LandingConfigDrawer({
                           <div className="flex flex-col items-start justify-between">
                             <div>
                               <div className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
-                                <Sparkles size={13} className="text-purple-600" />
                                 <span>Printer Bluetooth & Thermal</span>
                               </div>
                               <div className="text-[10px] text-purple-700/80 mt-0.5">

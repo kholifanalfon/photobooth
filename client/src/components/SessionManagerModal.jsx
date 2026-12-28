@@ -19,12 +19,10 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
-  Sparkles,
   Camera,
   FolderArchive,
   Image as ImageIcon,
   CheckCircle2,
-  Clock,
   HardDrive,
   ArrowLeft,
   AlertCircle,
@@ -807,12 +805,9 @@ export default function SessionManagerModal({
         {/* HEADER BAR */}
         <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4 border-b border-zinc-200 bg-zinc-50 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-800 shrink-0">
-              <FolderArchive size={17} />
-            </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-semibold text-zinc-900 tracking-tight truncate">
+                <h3 className="text-xl font-bold text-zinc-900 tracking-tight truncate">
                   Kelola Sesi
                 </h3>
                 <span className="text-[11px] font-mono tabular-nums text-zinc-500 whitespace-nowrap shrink-0">
@@ -970,19 +965,19 @@ export default function SessionManagerModal({
                     layout
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex flex-col justify-between bg-white hover:bg-zinc-100 border border-zinc-200 hover:border-zinc-300 rounded-2xl p-3.5 transition-all shadow-md group"
+                    className="flex flex-col justify-between bg-white border border-zinc-200 rounded-2xl p-3.5 group"
                   >
                     <div>
                       {/* Thumbnail Container */}
                       <div
                         onClick={() => handleOpenPreview(session, 0)}
-                        className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-white border border-zinc-200 mb-3 cursor-pointer group-hover:border-rose-500/50 transition-all flex items-center justify-center"
+                        className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-zinc-100 p-3 mb-3 cursor-pointer flex items-center justify-center"
                       >
                         {compositeUrl || primaryPhoto?.url ? (
                           <img
                             src={resolveApiUrl(compositeUrl || primaryPhoto?.url)}
                             alt={`Sesi ${session.id}`}
-                            className="w-full h-full object-contain group-hover:scale-102 transition-transform duration-200"
+                            className="max-w-full max-h-full object-contain bg-white shadow-[0_8px_20px_-8px_rgba(24,24,27,0.35)]"
                             loading="lazy"
                           />
                         ) : (
@@ -991,25 +986,6 @@ export default function SessionManagerModal({
                             <span className="text-[10px] font-semibold">Tidak ada gambar</span>
                           </div>
                         )}
-
-                        {/* Badges */}
-                        <div className="absolute top-2 left-2 flex items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-[10px] font-bold text-white border border-white/10 flex items-center gap-1">
-                            <Layers size={10} className="text-rose-600" />
-                            <span>{photoCount} Pose</span>
-                          </span>
-                          {session.compositeUrl && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/80 text-[9px] font-extrabold text-white">
-                              Composite
-                            </span>
-                          )}
-                          {session.eventId && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-indigo-500/80 text-[9px] font-bold text-white flex items-center gap-1">
-                              <Calendar size={9} />
-                              <span>{events.find((e) => e.id === session.eventId)?.name || 'Event'}</span>
-                            </span>
-                          )}
-                        </div>
 
                         {/* Hover Overlay */}
                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
@@ -1022,21 +998,13 @@ export default function SessionManagerModal({
 
                       {/* Session Info */}
                       <div className="mb-3">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="font-mono text-xs font-bold text-zinc-900 truncate max-w-[170px]">
-                            {session.id}
-                          </span>
-                          <span className="text-[10px] text-zinc-500 flex items-center gap-1">
-                            <Clock size={11} />
-                            <span>{formatDateIndo(session.createdAt)}</span>
-                          </span>
-                        </div>
+                        <p className="text-sm font-bold text-zinc-900">{formatDateIndo(session.createdAt)}</p>
+                        <p className="text-xs text-zinc-500 truncate">
+                          <span>{`${photoCount} Pose`}</span>
+                          {session.eventId && <> · <span>{events.find((e) => e.id === session.eventId)?.name || 'Event'}</span></>}
+                        </p>
+                        <p className="font-mono text-[11px] text-zinc-400 truncate">{session.id}</p>
 
-                        {primaryPhoto?.filename && (
-                          <div className="text-[10px] font-mono text-zinc-500 truncate mt-1">
-                            {primaryPhoto.filename}
-                          </div>
-                        )}
                       </div>
 
                       {/* 5 ACTION BUTTONS */}
@@ -1048,8 +1016,8 @@ export default function SessionManagerModal({
                           title="Preview Ulang Resolusi Penuh"
                           className="flex flex-col items-center justify-center p-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 hover:text-zinc-900 shadow-xs transition-all cursor-pointer"
                         >
-                          <Eye size={15} className="text-cyan-600 mb-0.5" />
-                          <span className="text-[9px] font-semibold">Preview</span>
+                          <Eye size={15} className="text-zinc-700 mb-0.5" />
+                          <span className="text-[11px] font-semibold whitespace-nowrap">Preview</span>
                         </button>
 
                         {/* 2. Print Ulang (triggers 1:1 Print Choice Modal) */}
@@ -1069,9 +1037,9 @@ export default function SessionManagerModal({
                           {printStatus === 'printing' ? (
                             <RefreshCw size={15} className="text-rose-600 animate-spin mb-0.5" />
                           ) : (
-                            <Printer size={15} className="text-emerald-600 mb-0.5" />
+                            <Printer size={15} className="text-zinc-700 mb-0.5" />
                           )}
-                          <span className="text-[9px] font-semibold">
+                          <span className="text-[11px] font-semibold whitespace-nowrap">
                             {printStatus === 'printing' ? 'Cetak...' : 'Print'}
                           </span>
                         </button>
@@ -1083,8 +1051,8 @@ export default function SessionManagerModal({
                           title="Unduh Foto ke Perangkat"
                           className="flex flex-col items-center justify-center p-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 hover:text-zinc-900 shadow-xs transition-all cursor-pointer"
                         >
-                          <Download size={15} className="text-amber-600 mb-0.5" />
-                          <span className="text-[9px] font-semibold">Unduh</span>
+                          <Download size={15} className="text-zinc-700 mb-0.5" />
+                          <span className="text-[11px] font-semibold whitespace-nowrap">Unduh</span>
                         </button>
 
                         {/* 4. Kirim Link QR Ulang */}
@@ -1094,8 +1062,8 @@ export default function SessionManagerModal({
                           title="Kirim / Tampilkan QR Code & Link"
                           className="flex flex-col items-center justify-center p-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 hover:text-zinc-900 shadow-xs transition-all cursor-pointer"
                         >
-                          <QrCode size={15} className="text-purple-600 mb-0.5" />
-                          <span className="text-[9px] font-semibold">QR Link</span>
+                          <QrCode size={15} className="text-zinc-700 mb-0.5" />
+                          <span className="text-[11px] font-semibold whitespace-nowrap">QR Link</span>
                         </button>
 
                         {/* 5. Hapus Foto */}
@@ -1106,7 +1074,7 @@ export default function SessionManagerModal({
                           className="flex flex-col items-center justify-center p-2 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 hover:text-rose-700 shadow-xs transition-all cursor-pointer"
                         >
                           <Trash2 size={15} className="mb-0.5" />
-                          <span className="text-[9px] font-semibold">Hapus</span>
+                          <span className="text-[11px] font-semibold whitespace-nowrap">Hapus</span>
                         </button>
                       </div>
                     </div>
@@ -1161,7 +1129,7 @@ export default function SessionManagerModal({
 
               <div className="text-center flex flex-col items-center">
                 <h2 className="text-lg sm:text-xl font-extrabold text-zinc-900 mb-0.5">
-                  Hasil Fotomu Siap! 🎉
+                  Hasil Fotomu Siap!
                 </h2>
                 <p className="text-zinc-500 text-xs">
                   Cetak langsung atau scan QR code untuk menyimpan di ponsel.
@@ -1763,7 +1731,7 @@ export default function SessionManagerModal({
                 <Trash2 size={24} />
               </div>
 
-              <h3 id="delete-dialog-title" className="text-lg font-bold text-white mb-1">
+              <h3 id="delete-dialog-title" className="text-lg font-bold text-zinc-900 mb-1">
                 Hapus Sesi &amp; File Foto?
               </h3>
               <p className="text-xs text-zinc-500 mb-2">

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Download, Share2, Sparkles, Check, Image as ImageIcon } from 'lucide-react';
+import { Download, Share2, Check, Image as ImageIcon } from 'lucide-react';
 
 export default function DownloadPage({ filename }) {
   const [downloading, setDownloading] = useState(false);
@@ -54,13 +54,8 @@ export default function DownloadPage({ filename }) {
 
   return (
     <div className="w-full min-h-[100dvh] bg-slate-50 text-slate-800 flex flex-col items-center justify-between p-3 sm:p-4 pb-12 sm:pb-8 select-none relative overflow-y-auto">
-      {/* Header - Bersih tanpa tombol back to photobooth */}
-      <header className="w-full max-w-md flex items-center justify-center pt-2 pb-2 z-10 border-b border-slate-200/80 shrink-0">
-        <div className="flex items-center gap-1.5 text-rose-600 font-extrabold text-xs sm:text-sm tracking-wider uppercase">
-          <Sparkles size={14} className="text-amber-500 animate-pulse" />
-          <span>Moment Captured</span>
-          <Sparkles size={14} className="text-amber-500 animate-pulse" />
-        </div>
+      <header className="w-full max-w-md shrink-0 pt-2 pb-2">
+        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">Moment Captured</h1>
       </header>
 
       {/* Main: Preview Hasil Foto Mengambil Ruang Flex Responsif */}
@@ -71,7 +66,7 @@ export default function DownloadPage({ filename }) {
             <img
               src={photoUrl}
               alt="Photobooth Result"
-              className="max-h-[54vh] sm:max-h-[62vh] max-w-[92vw] sm:max-w-md w-auto h-auto object-contain rounded-2xl shadow-md border border-slate-200/70"
+              className="max-h-[54vh] sm:max-h-[62vh] max-w-[92vw] sm:max-w-md w-auto h-auto object-contain bg-white p-2 shadow-[0_18px_40px_-12px_rgba(24,24,27,0.35)]"
               loading="eager"
             />
           ) : (
@@ -87,7 +82,7 @@ export default function DownloadPage({ filename }) {
           <button
             onClick={handleDownload}
             disabled={downloading || !safeFilename}
-            className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`w-full py-3.5 px-4 rounded-xl font-bold text-base flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               downloading
                 ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
                 : 'bg-rose-500 hover:bg-rose-600 active:bg-rose-700 text-white shadow-xs'
@@ -99,7 +94,7 @@ export default function DownloadPage({ filename }) {
 
           <button
             onClick={handleShare}
-            className="w-full py-2.5 px-4 rounded-xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-700 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
+            className="w-full py-3 px-4 rounded-xl font-semibold text-sm flex items-center justify-center gap-1.5 bg-white hover:bg-slate-100 active:bg-slate-200 text-slate-700 border border-slate-200 shadow-2xs transition-colors cursor-pointer"
           >
             {copied ? (
               <>
@@ -118,8 +113,8 @@ export default function DownloadPage({ filename }) {
 
       {/* Footer */}
       <footer className="w-full max-w-sm text-center pt-2 pb-2 z-10 shrink-0">
-        <p className="text-[10px] text-slate-400">
-          Photobooth Experience &bull; Simpan foto sebelum sesi berakhir
+        <p className="text-xs text-slate-500">
+          Simpan fotomu sebelum sesi berakhir.
         </p>
       </footer>
     </div>

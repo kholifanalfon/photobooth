@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Maximize2,
-  Sparkles,
   Undo2,
   Redo2,
   ZoomOut,
@@ -44,7 +43,6 @@ export function EditorHeaderBar({
             </span>
             {isMirrorModeActive && (
               <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-rose-500/15 text-rose-700 border border-rose-500/30 shrink-0 flex items-center gap-1 font-mono tabular-nums">
-                <Sparkles size={10} className="text-rose-600" />
                 <span>Mirror ({uniquePhotoCount} Pose)</span>
               </span>
             )}

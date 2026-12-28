@@ -112,7 +112,7 @@ export default function AdminLockScreen({
       role="dialog"
       aria-modal="true"
       aria-labelledby="lock-screen-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-rose-950 select-none"
     >
       <motion.div
         initial={{ opacity: 0, scale: 0.95, y: 15 }}
@@ -126,12 +126,12 @@ export default function AdminLockScreen({
         className="relative w-full max-w-sm rounded-3xl p-6 sm:p-7 bg-slate-900 border border-slate-700/80 shadow-2xl text-white text-center"
       >
         {/* Lock Icon */}
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-gradient-to-tr from-rose-600 to-pink-500 border border-rose-400/40 flex items-center justify-center text-white mb-3 shadow-lg shadow-rose-950/50">
+        <div className="w-14 h-14 mx-auto flex items-center justify-center text-slate-300 mb-1">
           <Lock size={26} />
         </div>
 
         {/* Title & Description */}
-        <h2 id="lock-screen-title" className="text-xl font-black text-white tracking-tight">
+        <h2 id="lock-screen-title" className="text-2xl font-bold text-white">
           Photobooth Terkunci
         </h2>
         <p className="text-xs text-slate-300 mt-1.5 leading-relaxed max-w-xs mx-auto">

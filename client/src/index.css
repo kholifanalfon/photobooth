@@ -19,7 +19,7 @@ body,
 }
 
 body {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  font-family: 'Figtree Variable', system-ui, sans-serif;
   user-select: none;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: none;
@@ -60,7 +60,27 @@ body {
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(244, 63, 94, 0.5);
+  background: rgba(163, 48, 47, 0.5);
+}
+
+h1, h2 {
+  font-family: 'Bricolage Grotesque Variable', 'Figtree Variable', system-ui, sans-serif;
+  text-wrap: balance;
+}
+
+/* Wedding theme keeps its script face on headings. */
+h1.font-romantic {
+  font-family: 'Great Vibes', 'Playfair Display', cursive, serif;
+}
+
+button:focus-visible,
+[role='button']:focus-visible {
+  outline: 2px solid #a3302f;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
 #photobooth-print-root {

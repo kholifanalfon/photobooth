@@ -142,14 +142,9 @@ export default function FrameSelector({
             ) : null}
           </div>
         ) : hasCustomFrames ? (
-          <div className="flex items-center gap-2 mt-0.5">
-            <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
-              Desain Acara ({validCustomFrames.length})
-            </span>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium">
-              Sentuh frame pilihanmu untuk memulai sesi foto
-            </p>
-          </div>
+          <p className="text-sm sm:text-base text-slate-600">
+            {`Desain Acara (${validCustomFrames.length})`} · Sentuh frame pilihanmu untuk memulai sesi foto
+          </p>
         ) : null}
       </div>
 
@@ -276,7 +271,7 @@ export default function FrameSelector({
                   {/* Thumbnail Container (Renders precisely at the exact frame aspect ratio) */}
                   <div
                     style={{ aspectRatio: `${safeFrameWidth} / ${safeFrameHeight}` }}
-                    className="w-full max-h-[38vh] sm:max-h-[46vh] rounded-lg sm:rounded-xl overflow-hidden border border-slate-300/80 bg-slate-900 relative shadow-inner flex items-center justify-center"
+                    className="w-full max-h-[38vh] sm:max-h-[46vh] rounded-lg sm:rounded-xl overflow-hidden border border-slate-300/80 bg-slate-100 relative shadow-[0_10px_24px_-10px_rgba(24,24,27,0.35)] flex items-center justify-center"
                   >
                     {/* Background frame image (Supports Anti-Stretch, Custom Position & Mirror) */}
                     {f.imageUrl && f.layerMode !== 'overlay' && (
@@ -336,11 +331,14 @@ export default function FrameSelector({
                               height: `${heightPct}%`,
                               borderRadius: `${radiusPct}%`
                             }}
-                            className="absolute border border-white/70 bg-white/25 backdrop-blur-[1px] flex items-center justify-center shadow-2xs pointer-events-none"
+                            className="absolute overflow-hidden bg-slate-300 pointer-events-none flex items-end justify-start"
                           >
-                            <span className="text-[9px] sm:text-xs font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
-                              #{sIdx + 1}
-                            </span>
+                            <img
+                              src={`/samples/pose${(Number(s.photoIndex ?? sIdx) % 3) + 1}.jpg`}
+                              alt=""
+                              className="absolute inset-0 w-full h-full object-cover object-[50%_35%]"
+                            />
+                            <span className="relative bg-white px-1 text-[10px] font-bold text-slate-900">{`#${sIdx + 1}`}</span>
                           </div>
                         );
                       })}
@@ -407,7 +405,7 @@ export default function FrameSelector({
                       {f.name || `Frame #${idx + 1}`}
                     </h4>
                     <div className="flex items-center justify-center gap-1 text-[11px] text-slate-600 font-semibold flex-wrap">
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 font-mono text-[9px] sm:text-[10px] text-slate-700 font-bold">
+                      <span className="text-xs text-slate-500 font-medium">
                         {paperLabel} • {slotCount > photoCount ? `${slotCount} Slot (${photoCount}x Foto)` : `${slotCount} Foto`}
                       </span>
                     </div>
