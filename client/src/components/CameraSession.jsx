@@ -2,6 +2,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Camera, Loader2, RotateCcw, Check, RefreshCw, X, FlipHorizontal, Timer, Zap, ZapOff, Maximize, Minimize, Image as ImageIcon } from 'lucide-react';
 import FrameMiniPreviewModal from './FrameMiniPreviewModal.jsx';
+import ConfirmDialog from './ConfirmDialog.jsx';
 import { audioFx } from '../utils/audioEffects.js';
 import { FRAME_CONFIGS, calculateCenterCrop, loadImage } from '../utils/canvasCompositor.js';
 import { resolveSlotsPhotoMapping } from '../constants/framePresets.js';
@@ -28,6 +29,7 @@ export default function CameraSession({
   const tetherShotMapRef = useRef(new Map());
 
   const [currentPose, setCurrentPose] = useState(0);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [capturedPhotos, setCapturedPhotos] = useState([]);
   const [countdown, setCountdown] = useState(null);
   const [isFlashing, setIsFlashing] = useState(false);
@@ -286,16 +288,8 @@ export default function CameraSession({
     }
   };
 
-  const handleCancel = () => {
-    if (
-      (capturedPhotosRef.current.length > 0 || poseReviewPhoto) &&
-      typeof window !== 'undefined' &&
-      typeof window.confirm === 'function'
-    ) {
-      const confirmed = window.confirm('Apakah Anda yakin ingin membatalkan sesi foto?');
-      if (!confirmed) return;
-    }
-
+  const executeCancel = () => {
+    setShowCancelConfirm(false);
     clearTimers();
     capturedPhotosRef.current = [];
     setCapturedPhotos([]);
@@ -309,6 +303,14 @@ export default function CameraSession({
     if (typeof onCancel === 'function') {
       onCancel();
     }
+  };
+
+  const handleCancel = () => {
+    if (capturedPhotosRef.current.length > 0 || poseReviewPhoto) {
+      setShowCancelConfirm(true);
+      return;
+    }
+    executeCancel();
   };
 
   // Calculate active target slot from mapping frame configuration
@@ -1484,6 +1486,19 @@ export default function CameraSession({
           </motion.div>
         )}
       </AnimatePresence>
+
+      <ConfirmDialog
+        isOpen={showCancelConfirm}
+        title="Batalkan Sesi Foto?"
+        description="Foto yang sudah diambil pada sesi ini akan dihapus dan tidak dapat dikembalikan."
+        confirmLabel="Ya, Batalkan"
+        cancelLabel="Lanjutkan Foto"
+        variant="danger"
+        titleId="cancel-session-title"
+        descId="cancel-session-desc"
+        onCancel={() => setShowCancelConfirm(false)}
+        onConfirm={executeCancel}
+      />
       </div>
     </div>
   );

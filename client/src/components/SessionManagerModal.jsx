@@ -244,8 +244,9 @@ export default function SessionManagerModal({
       setIsLoading(true);
       setErrorMessage(null);
       let queryUrl = '/api/sessions';
-      if (targetEventId && targetEventId.trim() !== '') {
-        queryUrl += `?eventId=${encodeURIComponent(targetEventId.trim())}`;
+      const safeEventId = typeof targetEventId === 'string' ? targetEventId.trim() : '';
+      if (safeEventId !== '') {
+        queryUrl += `?eventId=${encodeURIComponent(safeEventId)}`;
       }
       const url = resolveApiUrl(queryUrl);
       const res = await fetch(url);
@@ -794,42 +795,43 @@ export default function SessionManagerModal({
       role="dialog"
       aria-modal="true"
       aria-label="Kelola Sesi Foto"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-2 sm:p-4 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-2 sm:p-4 select-none"
     >
       <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="relative flex flex-col w-full max-w-5xl h-[94vh] bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden"
+        initial={{ scale: 0.98, opacity: 0, y: 10 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        exit={{ scale: 0.98, opacity: 0, y: 10 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className="relative flex flex-col w-full max-w-5xl h-[94vh] bg-white border border-zinc-200 rounded-2xl shadow-2xl overflow-hidden text-zinc-900"
       >
         {/* HEADER BAR */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-950/60 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center shadow-lg shadow-rose-500/20 text-white">
-              <FolderArchive size={20} />
+        <div className="flex items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4 border-b border-zinc-200 bg-zinc-50 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center text-zinc-800 shrink-0">
+              <FolderArchive size={17} />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
-                  Kelola Sesi Foto
+                <h3 className="text-sm sm:text-base font-semibold text-zinc-900 tracking-tight truncate">
+                  Kelola Sesi
                 </h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">
-                  {sessions.length} Sesi Tersimpan
+                <span className="text-[11px] font-mono tabular-nums text-zinc-500 whitespace-nowrap shrink-0">
+                  {sessions.length} sesi
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Lihat riwayat jepretan foto, cetak ulang, download file dan buat link QR
+              <p className="hidden sm:block text-xs text-zinc-500 mt-0.5">
+                Riwayat foto, cetak ulang, download, dan QR sesi.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={fetchSessions}
+              onClick={() => fetchSessions()}
               disabled={isLoading}
               title="Refresh Data Sesi"
-              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer disabled:opacity-50"
+              className="p-2 rounded-lg bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-600 hover:text-zinc-900 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
             >
               <RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} />
             </button>
@@ -837,7 +839,7 @@ export default function SessionManagerModal({
               type="button"
               onClick={onClose}
               aria-label="Tutup Kelola Sesi"
-              className="p-2 rounded-xl bg-slate-800/80 hover:bg-rose-500/20 hover:text-rose-400 text-slate-400 transition-all cursor-pointer"
+              className="p-2 rounded-lg bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-600 hover:text-zinc-900 shadow-xs transition-colors cursor-pointer"
             >
               <X size={18} />
             </button>
@@ -845,38 +847,38 @@ export default function SessionManagerModal({
         </div>
 
         {/* TOOLBAR: SEARCH & FILTERS */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-b border-slate-800/80 bg-slate-900/90 text-xs shrink-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-2.5 px-4 py-2 sm:px-6 sm:py-2.5 border-b border-zinc-200 bg-white text-xs shrink-0">
           {/* Search Box */}
-          <div className="relative flex-1 min-w-[200px] max-w-md">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-md">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari ID sesi atau nama file..."
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-slate-800/80 border border-slate-700 text-white placeholder-slate-400 text-xs focus:outline-none focus:border-rose-500 transition-all"
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-zinc-50 border border-zinc-200 text-zinc-900 placeholder-zinc-500 text-xs focus:outline-none focus:border-rose-600 transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-800"
               >
                 <X size={13} />
               </button>
             )}
           </div>
 
-          {/* Event Filter Dropdown */}
-          {Array.isArray(events) && events.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <label htmlFor="session-event-filter" className="sr-only">Filter Event</label>
-              <div className="relative">
+          <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+            {/* Event Filter Dropdown */}
+            {Array.isArray(events) && events.length > 0 && (
+              <div className="relative flex-1 sm:flex-initial min-w-0">
+                <label htmlFor="session-event-filter" className="sr-only">Filter Event</label>
                 <select
                   id="session-event-filter"
                   value={selectedEventFilter}
                   onChange={(e) => setSelectedEventFilter(e.target.value)}
-                  className="appearance-none pl-8 pr-8 py-2 bg-slate-800/80 border border-slate-700/60 rounded-xl text-xs font-semibold text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
+                  className="w-full sm:w-auto appearance-none pl-7 pr-6 py-1.5 bg-zinc-50 border border-zinc-200 rounded-lg text-[11px] font-medium text-zinc-800 focus:outline-none focus:border-rose-600 cursor-pointer truncate"
                 >
                   <option value="">Semua Event</option>
                   {events.map((evt) => (
@@ -885,57 +887,57 @@ export default function SessionManagerModal({
                     </option>
                   ))}
                 </select>
-                <Calendar size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <Calendar size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Filter Period Tabs */}
-          <div className="flex items-center gap-1 p-1 bg-slate-800/70 rounded-xl border border-slate-700/60">
-            {[
-              { id: 'all', label: 'Semua' },
-              { id: 'today', label: 'Hari Ini' },
-              { id: 'week', label: '7 Hari Terakhir' }
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilterPeriod(tab.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  filterPeriod === tab.id
-                    ? 'bg-rose-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            {/* Filter Period Tabs */}
+            <div className="flex items-center gap-0.5 p-0.5 bg-zinc-50 rounded-lg border border-zinc-200 shrink-0">
+              {[
+                { id: 'all', label: 'Semua' },
+                { id: 'today', label: 'Hari Ini' },
+                { id: 'week', label: '7 Hari' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterPeriod(tab.id)}
+                  className={`px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                    filterPeriod === tab.id
+                      ? 'bg-rose-600 text-white'
+                      : 'text-zinc-500 hover:text-zinc-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
         {/* SESSIONS LIST CONTAINER */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-5 custom-scrollbar bg-slate-950/40">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 custom-scrollbar bg-zinc-50/70">
           {isLoading && sessions.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-64 text-slate-400 gap-3">
+            <div className="flex flex-col items-center justify-center h-64 text-zinc-500 gap-3">
               <RefreshCw size={28} className="animate-spin text-rose-500" />
               <span className="text-xs font-medium">Memuat riwayat sesi foto dari server...</span>
             </div>
           ) : errorMessage ? (
-            <div className="flex flex-col items-center justify-center h-64 text-slate-400 gap-3">
+            <div className="flex flex-col items-center justify-center h-64 text-zinc-500 gap-3">
               <AlertTriangle size={32} className="text-amber-400" />
-              <p className="text-sm font-semibold text-slate-300">{errorMessage}</p>
+              <p className="text-sm font-semibold text-zinc-700">{errorMessage}</p>
               <button
                 type="button"
-                onClick={fetchSessions}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition-all"
+                onClick={() => fetchSessions()}
+                className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-900 text-xs font-bold transition-all"
               >
                 Coba Lagi
               </button>
             </div>
           ) : filteredSessions.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-64 text-slate-500 gap-3">
-              <Camera size={36} className="text-slate-600" />
-              <p className="text-sm font-semibold text-slate-400">
+            <div className="flex flex-col items-center justify-center h-64 text-zinc-500 gap-3">
+              <Camera size={36} className="text-zinc-600" />
+              <p className="text-sm font-semibold text-zinc-500">
                 {searchQuery || filterPeriod !== 'all'
                   ? 'Tidak ada sesi yang cocok dengan filter pencarian.'
                   : 'Belum ada riwayat sesi foto tersimpan.'}
@@ -948,7 +950,7 @@ export default function SessionManagerModal({
                     setFilterPeriod('all');
                     setSelectedEventFilter('');
                   }}
-                  className="text-xs text-rose-400 hover:text-rose-300 underline font-semibold"
+                  className="text-xs text-rose-600 hover:text-rose-700 underline font-semibold"
                 >
                   Reset Filter
                 </button>
@@ -968,13 +970,13 @@ export default function SessionManagerModal({
                     layout
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="flex flex-col justify-between bg-slate-800/50 hover:bg-slate-800/80 border border-slate-700/60 hover:border-slate-600 rounded-2xl p-3.5 transition-all shadow-md group"
+                    className="flex flex-col justify-between bg-white hover:bg-zinc-100 border border-zinc-200 hover:border-zinc-300 rounded-2xl p-3.5 transition-all shadow-md group"
                   >
                     <div>
                       {/* Thumbnail Container */}
                       <div
                         onClick={() => handleOpenPreview(session, 0)}
-                        className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-slate-900 border border-slate-700/50 mb-3 cursor-pointer group-hover:border-rose-500/50 transition-all flex items-center justify-center"
+                        className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-white border border-zinc-200 mb-3 cursor-pointer group-hover:border-rose-500/50 transition-all flex items-center justify-center"
                       >
                         {compositeUrl || primaryPhoto?.url ? (
                           <img
@@ -984,7 +986,7 @@ export default function SessionManagerModal({
                             loading="lazy"
                           />
                         ) : (
-                          <div className="flex flex-col items-center justify-center text-slate-500 gap-1.5">
+                          <div className="flex flex-col items-center justify-center text-zinc-500 gap-1.5">
                             <ImageIcon size={24} />
                             <span className="text-[10px] font-semibold">Tidak ada gambar</span>
                           </div>
@@ -993,7 +995,7 @@ export default function SessionManagerModal({
                         {/* Badges */}
                         <div className="absolute top-2 left-2 flex items-center gap-1.5">
                           <span className="px-2 py-0.5 rounded-md bg-black/75 backdrop-blur-xs text-[10px] font-bold text-white border border-white/10 flex items-center gap-1">
-                            <Layers size={10} className="text-rose-400" />
+                            <Layers size={10} className="text-rose-600" />
                             <span>{photoCount} Pose</span>
                           </span>
                           {session.compositeUrl && (
@@ -1011,7 +1013,7 @@ export default function SessionManagerModal({
 
                         {/* Hover Overlay */}
                         <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                          <span className="px-3 py-1.5 rounded-xl bg-white/90 text-slate-900 text-xs font-bold flex items-center gap-1 shadow-lg">
+                          <span className="px-3 py-1.5 rounded-xl bg-white/90 text-zinc-900 text-xs font-bold flex items-center gap-1 shadow-lg">
                             <Eye size={13} />
                             <span>Lihat Detail</span>
                           </span>
@@ -1021,32 +1023,32 @@ export default function SessionManagerModal({
                       {/* Session Info */}
                       <div className="mb-3">
                         <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="font-mono text-xs font-bold text-white truncate max-w-[170px]">
+                          <span className="font-mono text-xs font-bold text-zinc-900 truncate max-w-[170px]">
                             {session.id}
                           </span>
-                          <span className="text-[10px] text-slate-400 flex items-center gap-1">
+                          <span className="text-[10px] text-zinc-500 flex items-center gap-1">
                             <Clock size={11} />
                             <span>{formatDateIndo(session.createdAt)}</span>
                           </span>
                         </div>
 
                         {primaryPhoto?.filename && (
-                          <div className="text-[10px] font-mono text-slate-500 truncate mt-1">
+                          <div className="text-[10px] font-mono text-zinc-500 truncate mt-1">
                             {primaryPhoto.filename}
                           </div>
                         )}
                       </div>
 
                       {/* 5 ACTION BUTTONS */}
-                      <div className="grid grid-cols-5 gap-1.5 pt-2 border-t border-slate-700/60">
+                      <div className="grid grid-cols-5 gap-1.5 pt-2 border-t border-zinc-200">
                         {/* 1. Preview Ulang */}
                         <button
                           type="button"
                           onClick={() => handleOpenPreview(session, 0)}
                           title="Preview Ulang Resolusi Penuh"
-                          className="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer"
+                          className="flex flex-col items-center justify-center p-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 hover:text-zinc-900 shadow-xs transition-all cursor-pointer"
                         >
-                          <Eye size={15} className="text-cyan-400 mb-0.5" />
+                          <Eye size={15} className="text-cyan-600 mb-0.5" />
                           <span className="text-[9px] font-semibold">Preview</span>
                         </button>
 
@@ -1056,18 +1058,18 @@ export default function SessionManagerModal({
                           onClick={() => handleReprint(session)}
                           disabled={printStatus === 'printing'}
                           title="Print Ulang Foto"
-                          className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all cursor-pointer ${
+                          className={`flex flex-col items-center justify-center p-2 rounded-xl border shadow-xs transition-all cursor-pointer ${
                             printStatus === 'printing'
-                              ? 'bg-rose-500/20 text-rose-300 animate-pulse'
+                              ? 'bg-rose-50 border-rose-200 text-rose-700 animate-pulse'
                               : printStatus === 'success'
-                              ? 'bg-emerald-500/20 text-emerald-300'
-                              : 'bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                              : 'bg-white hover:bg-zinc-100 border-zinc-200 text-zinc-700 hover:text-zinc-900'
                           }`}
                         >
                           {printStatus === 'printing' ? (
-                            <RefreshCw size={15} className="text-rose-400 animate-spin mb-0.5" />
+                            <RefreshCw size={15} className="text-rose-600 animate-spin mb-0.5" />
                           ) : (
-                            <Printer size={15} className="text-emerald-400 mb-0.5" />
+                            <Printer size={15} className="text-emerald-600 mb-0.5" />
                           )}
                           <span className="text-[9px] font-semibold">
                             {printStatus === 'printing' ? 'Cetak...' : 'Print'}
@@ -1079,9 +1081,9 @@ export default function SessionManagerModal({
                           type="button"
                           onClick={() => handleDownload(session)}
                           title="Unduh Foto ke Perangkat"
-                          className="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer"
+                          className="flex flex-col items-center justify-center p-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 hover:text-zinc-900 shadow-xs transition-all cursor-pointer"
                         >
-                          <Download size={15} className="text-amber-400 mb-0.5" />
+                          <Download size={15} className="text-amber-600 mb-0.5" />
                           <span className="text-[9px] font-semibold">Unduh</span>
                         </button>
 
@@ -1090,9 +1092,9 @@ export default function SessionManagerModal({
                           type="button"
                           onClick={() => handleOpenQr(session)}
                           title="Kirim / Tampilkan QR Code & Link"
-                          className="flex flex-col items-center justify-center p-2 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-slate-300 hover:text-white transition-all cursor-pointer"
+                          className="flex flex-col items-center justify-center p-2 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 hover:text-zinc-900 shadow-xs transition-all cursor-pointer"
                         >
-                          <QrCode size={15} className="text-purple-400 mb-0.5" />
+                          <QrCode size={15} className="text-purple-600 mb-0.5" />
                           <span className="text-[9px] font-semibold">QR Link</span>
                         </button>
 
@@ -1101,7 +1103,7 @@ export default function SessionManagerModal({
                           type="button"
                           onClick={() => setDeleteConfirmSession(session)}
                           title="Hapus Sesi & Foto dari Server"
-                          className="flex flex-col items-center justify-center p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 hover:text-rose-300 transition-all cursor-pointer"
+                          className="flex flex-col items-center justify-center p-2 rounded-xl bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 hover:text-rose-700 shadow-xs transition-all cursor-pointer"
                         >
                           <Trash2 size={15} className="mb-0.5" />
                           <span className="text-[9px] font-semibold">Hapus</span>
@@ -1116,18 +1118,18 @@ export default function SessionManagerModal({
         </div>
 
         {/* FOOTER BAR */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-slate-800 bg-slate-950/80 text-xs text-slate-400 shrink-0">
+        <div className="flex items-center justify-between px-5 py-3 border-t border-zinc-200 bg-zinc-50 text-xs text-zinc-500 shrink-0">
           <div className="flex items-center gap-2">
-            <HardDrive size={14} className="text-rose-400" />
-            <span>Folder Penyimpanan: <code className="text-rose-300 font-mono">server/uploads/photos/</code></span>
+            <HardDrive size={14} className="text-rose-600" />
+            <span>Folder Penyimpanan: <code className="text-rose-700 font-mono">server/uploads/photos/</code></span>
           </div>
 
           <div className="flex items-center gap-3">
-            <span>Total: <strong className="text-white">{filteredSessions.length}</strong> sesi</span>
+            <span>Total: <strong className="text-zinc-900">{filteredSessions.length}</strong> sesi</span>
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition-all cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-300 text-zinc-800 shadow-xs font-bold text-xs transition-all cursor-pointer"
             >
               Selesai
             </button>
@@ -1144,24 +1146,24 @@ export default function SessionManagerModal({
             role="dialog"
             aria-modal="true"
             aria-label="Preview Foto Resolusi Penuh"
-            className="fixed inset-0 z-[9999] flex flex-col items-center justify-between h-full h-[100dvh] max-h-[100dvh] w-full bg-slate-50 text-slate-800 p-2.5 sm:p-4 md:p-6 select-none overflow-hidden animate-fade-in"
+            className="fixed inset-0 z-[9999] flex flex-col items-center justify-between h-full h-[100dvh] max-h-[100dvh] w-full bg-zinc-50 text-zinc-800 p-2.5 sm:p-4 md:p-6 select-none overflow-hidden animate-fade-in"
           >
             {/* 0: Top Header Matching PreviewResult */}
             <div className="w-full max-w-4xl flex items-center justify-between pt-0.5 pb-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setPreviewPhoto(null)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold transition-all shadow-2xs cursor-pointer"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-zinc-100 border border-zinc-200 text-zinc-700 text-xs font-bold transition-all shadow-2xs cursor-pointer"
               >
                 <ArrowLeft size={14} />
                 <span>Kembali</span>
               </button>
 
               <div className="text-center flex flex-col items-center">
-                <h2 className="text-lg sm:text-xl font-extrabold text-slate-900 mb-0.5">
+                <h2 className="text-lg sm:text-xl font-extrabold text-zinc-900 mb-0.5">
                   Hasil Fotomu Siap! 🎉
                 </h2>
-                <p className="text-slate-500 text-xs">
+                <p className="text-zinc-500 text-xs">
                   Cetak langsung atau scan QR code untuk menyimpan di ponsel.
                 </p>
               </div>
@@ -1169,7 +1171,7 @@ export default function SessionManagerModal({
               <button
                 type="button"
                 onClick={() => setPreviewPhoto(null)}
-                className="w-8 h-8 rounded-full bg-white hover:bg-rose-50 hover:text-rose-600 text-slate-500 border border-slate-200 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
+                className="w-8 h-8 rounded-full bg-white hover:bg-rose-50 hover:text-rose-600 text-zinc-500 border border-zinc-200 flex items-center justify-center transition-colors cursor-pointer shadow-2xs"
                 title="Tutup Preview"
               >
                 <X size={16} />
@@ -1183,15 +1185,15 @@ export default function SessionManagerModal({
                   <img
                     src={activeImageUrl}
                     alt={activePreviewItem?.label || "Hasil Fotomu Siap!"}
-                    className="h-full max-h-full w-auto max-w-[94vw] object-contain block rounded-2xl shadow-xl border border-slate-200/80"
+                    className="h-full max-h-full w-auto max-w-[94vw] object-contain block rounded-2xl shadow-xl border border-zinc-200/80"
                   />
                 ) : (
-                  <div className="py-16 px-6 flex flex-col items-center justify-center text-center text-slate-400 gap-3">
-                    <div className="w-16 h-16 rounded-2xl bg-slate-200/80 flex items-center justify-center text-slate-400">
+                  <div className="py-16 px-6 flex flex-col items-center justify-center text-center text-zinc-500 gap-3">
+                    <div className="w-16 h-16 rounded-2xl bg-zinc-200/80 flex items-center justify-center text-zinc-500">
                       <ImageIcon size={32} />
                     </div>
-                    <p className="text-sm font-bold text-slate-700">Belum Ada File Foto</p>
-                    <p className="text-xs text-slate-500 max-w-xs">
+                    <p className="text-sm font-bold text-zinc-700">Belum Ada File Foto</p>
+                    <p className="text-xs text-zinc-500 max-w-xs">
                       Sesi ini belum memiliki file foto atau hasil komposit pada storage server.
                     </p>
                   </div>
@@ -1211,7 +1213,7 @@ export default function SessionManagerModal({
                         className={`px-3 py-1 rounded-xl text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer ${
                           isSelected
                             ? 'bg-rose-500 text-white shadow-xs'
-                            : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+                            : 'bg-white hover:bg-zinc-100 text-zinc-600 border border-zinc-200'
                         }`}
                       >
                         {item.type === 'composite' ? <Layers size={13} /> : <ImageIcon size={13} />}
@@ -1254,7 +1256,7 @@ export default function SessionManagerModal({
                 }}
                 disabled={isPrinting || (!previewPhoto.compositeUrl && (!previewPhoto.photos || previewPhoto.photos.length === 0))}
                 type="button"
-                className="flex-1 min-w-[140px] whitespace-nowrap py-2 sm:py-2.5 px-3 sm:px-4 bg-slate-800 hover:bg-slate-900 disabled:opacity-40 text-white font-bold rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors cursor-pointer active:scale-98"
+                className="flex-1 min-w-[140px] whitespace-nowrap py-2 sm:py-2.5 px-3 sm:px-4 bg-zinc-100 hover:bg-white disabled:opacity-40 text-zinc-900 font-bold rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-colors cursor-pointer active:scale-98"
               >
                 <Printer size={15} className="shrink-0" />
                 <span>Print Foto</span>
@@ -1272,9 +1274,9 @@ export default function SessionManagerModal({
               <button
                 onClick={() => setPreviewPhoto(null)}
                 type="button"
-                className="w-full sm:w-auto min-w-[130px] whitespace-nowrap py-2 sm:py-2.5 px-3 sm:px-4 bg-white hover:bg-slate-50 text-slate-700 font-semibold rounded-xl border border-slate-200 shadow-xs flex items-center justify-center gap-1 text-xs sm:text-sm transition-colors cursor-pointer active:scale-98"
+                className="w-full sm:w-auto min-w-[130px] whitespace-nowrap py-2 sm:py-2.5 px-3 sm:px-4 bg-white hover:bg-zinc-50 text-zinc-700 font-semibold rounded-xl border border-zinc-200 shadow-xs flex items-center justify-center gap-1 text-xs sm:text-sm transition-colors cursor-pointer active:scale-98"
               >
-                <ArrowLeft size={14} className="text-slate-500 shrink-0" />
+                <ArrowLeft size={14} className="text-zinc-500 shrink-0" />
                 <span>Kembali ke Daftar</span>
               </button>
             </div>
@@ -1290,24 +1292,24 @@ export default function SessionManagerModal({
           role="dialog"
           aria-modal="true"
           aria-label="Pilihan Cetak Foto"
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-4 animate-fade-in select-none"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-zinc-50 backdrop-blur-xs p-3 sm:p-4 animate-fade-in select-none"
           onClick={() => setIsPrintChoiceOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh] animate-scale-up text-slate-800"
+            className="w-full max-w-lg bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-zinc-100 overflow-hidden flex flex-col max-h-[90vh] animate-scale-up text-zinc-800"
           >
             {/* Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+            <div className="p-4 sm:p-5 border-b border-zinc-100 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-xl bg-white text-white flex items-center justify-center shadow-xs">
                   <Printer size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">
+                  <h3 className="text-sm sm:text-base font-extrabold text-zinc-900 leading-tight">
                     Pilihan Cetak Foto
                   </h3>
-                  <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+                  <p className="text-[11px] sm:text-xs text-zinc-500 mt-0.5">
                     Pilih format lembar yang ingin dicetak:
                   </p>
                 </div>
@@ -1315,7 +1317,7 @@ export default function SessionManagerModal({
               <button
                 type="button"
                 onClick={() => setIsPrintChoiceOpen(false)}
-                className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center text-sm font-bold transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-full bg-zinc-100 hover:bg-zinc-200 text-zinc-500 hover:text-zinc-800 flex items-center justify-center text-sm font-bold transition-colors cursor-pointer"
                 title="Tutup dialog"
               >
                 ✕
@@ -1340,40 +1342,40 @@ export default function SessionManagerModal({
                   className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer relative flex flex-col justify-between ${
                     printMode === 'frame'
                       ? 'border-rose-500 bg-rose-50/70 shadow-sm ring-2 ring-rose-400/30'
-                      : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-50'
+                      : 'border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-50'
                   }`}
                 >
                   <div className="flex items-center justify-between w-full mb-2">
                     <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                      printMode === 'frame' ? 'bg-rose-500 text-white' : 'bg-slate-200 text-slate-600'
+                      printMode === 'frame' ? 'bg-rose-500 text-white' : 'bg-zinc-200 text-zinc-600'
                     }`}>
                       <Layers size={16} />
                     </div>
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                      printMode === 'frame' ? 'border-rose-500 bg-rose-500 text-white' : 'border-slate-300'
+                      printMode === 'frame' ? 'border-rose-500 bg-rose-500 text-white' : 'border-zinc-300'
                     }`}>
                       {printMode === 'frame' && <Check size={11} strokeWidth={3} />}
                     </div>
                   </div>
                   <div>
-                    <div className="font-extrabold text-xs sm:text-sm text-slate-900">Full Frame</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    <div className="font-extrabold text-xs sm:text-sm text-zinc-900">Full Frame</div>
+                    <div className="text-[11px] text-zinc-500 mt-0.5 leading-snug">
                       Cetak lengkap desain frame, dekorasi & teks
                     </div>
                   </div>
                   <div
-                    className="mt-2.5 pt-2 border-t border-slate-200/80 flex items-center justify-between text-[10px]"
+                    className="mt-2.5 pt-2 border-t border-zinc-200/80 flex items-center justify-between text-[10px]"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <span className="font-semibold text-slate-500">Salinan (Copies):</span>
-                    <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5 shadow-2xs">
+                    <span className="font-semibold text-zinc-500">Salinan (Copies):</span>
+                    <div className="flex items-center gap-1 bg-white border border-zinc-200 rounded-lg p-0.5 shadow-2xs">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setFullFrameCopies((prev) => Math.max(1, prev - 1));
                         }}
-                        className="w-6 h-6 rounded flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer active:scale-95 transition-all"
+                        className="w-6 h-6 rounded flex items-center justify-center bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-bold text-xs cursor-pointer active:scale-95 transition-all"
                         title="Kurangi lembar"
                       >
                         -
@@ -1388,7 +1390,7 @@ export default function SessionManagerModal({
                           const val = Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1));
                           setFullFrameCopies(val);
                         }}
-                        className="w-7 text-center text-xs sm:text-sm font-extrabold text-slate-800 focus:outline-none"
+                        className="w-7 text-center text-xs sm:text-sm font-extrabold text-zinc-800 focus:outline-none"
                       />
                       <button
                         type="button"
@@ -1396,7 +1398,7 @@ export default function SessionManagerModal({
                           e.stopPropagation();
                           setFullFrameCopies((prev) => Math.min(10, prev + 1));
                         }}
-                        className="w-6 h-6 rounded flex items-center justify-center bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer active:scale-95 transition-all"
+                        className="w-6 h-6 rounded flex items-center justify-center bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-bold text-xs cursor-pointer active:scale-95 transition-all"
                         title="Tambah lembar"
                       >
                         +
@@ -1417,29 +1419,29 @@ export default function SessionManagerModal({
                   className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer relative flex flex-col justify-between ${
                     printMode === 'custom' || printMode === 'raw'
                       ? 'border-rose-500 bg-rose-50/70 shadow-sm ring-2 ring-rose-400/30'
-                      : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 hover:bg-slate-50'
+                      : 'border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-50'
                   }`}
                 >
                   <div className="flex items-center justify-between w-full mb-2">
                     <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                      printMode === 'custom' || printMode === 'raw' ? 'bg-rose-500 text-white' : 'bg-slate-200 text-slate-600'
+                      printMode === 'custom' || printMode === 'raw' ? 'bg-rose-500 text-white' : 'bg-zinc-200 text-zinc-600'
                     }`}>
                       <SlidersHorizontal size={16} />
                     </div>
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${
-                      printMode === 'custom' || printMode === 'raw' ? 'border-rose-500 bg-rose-500 text-white' : 'border-slate-300'
+                      printMode === 'custom' || printMode === 'raw' ? 'border-rose-500 bg-rose-500 text-white' : 'border-zinc-300'
                     }`}>
                       {(printMode === 'custom' || printMode === 'raw') && <Check size={11} strokeWidth={3} />}
                     </div>
                   </div>
                   <div>
-                    <div className="font-extrabold text-xs sm:text-sm text-slate-900">Custom (Pilih Lembar)</div>
-                    <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                    <div className="font-extrabold text-xs sm:text-sm text-zinc-900">Custom (Pilih Lembar)</div>
+                    <div className="text-[11px] text-zinc-500 mt-0.5 leading-snug">
                       Pilih bebas cetak foto dengan frame atau foto saja
                     </div>
                   </div>
-                  <div className="mt-2.5 pt-2 border-t border-slate-200/80 flex items-center justify-between text-[10px]">
-                    <span className="font-semibold text-slate-500">Terpilih:</span>
+                  <div className="mt-2.5 pt-2 border-t border-zinc-200/80 flex items-center justify-between text-[10px]">
+                    <span className="font-semibold text-zinc-500">Terpilih:</span>
                     <span className="font-extrabold text-rose-700 bg-rose-100/80 px-2 py-0.5 rounded-full">
                       {selectedPoseIndices.reduce((sum, idx) => sum + (itemCopies[idx] || 1), 0)} Lembar
                     </span>
@@ -1455,9 +1457,9 @@ export default function SessionManagerModal({
                   if (choiceItems.length === 0) return null;
 
                   return (
-                    <div className="pt-2 border-t border-slate-100 flex flex-col gap-2 animate-fade-in">
+                    <div className="pt-2 border-t border-zinc-100 flex flex-col gap-2 animate-fade-in">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-slate-700">
+                        <span className="font-bold text-zinc-700">
                           Pilih Lembar Cetak ({selectedPoseIndices.length} dari {choiceItems.length} terpilih):
                         </span>
                         <button
@@ -1476,7 +1478,7 @@ export default function SessionManagerModal({
                       </div>
 
                       {/* Thumbnail grid */}
-                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[32vh] overflow-y-auto p-1.5 bg-slate-50 rounded-xl border border-slate-200/80 custom-scrollbar">
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[32vh] overflow-y-auto p-1.5 bg-zinc-50 rounded-xl border border-zinc-200/80 custom-scrollbar">
                         {choiceItems.map((item, idx) => {
                           const isChecked = selectedPoseIndices.includes(idx);
                           const photoUrl = item?.url;
@@ -1493,10 +1495,10 @@ export default function SessionManagerModal({
                               className={`group relative rounded-xl border-2 overflow-hidden cursor-pointer transition-all flex flex-col items-center bg-white shadow-2xs ${
                                 isChecked
                                   ? 'border-rose-500 ring-2 ring-rose-400/40'
-                                  : 'border-slate-200 opacity-60 hover:opacity-100'
+                                  : 'border-zinc-200 opacity-60 hover:opacity-100'
                               }`}
                             >
-                              <div className="w-full aspect-[3/4] relative overflow-hidden bg-slate-100">
+                              <div className="w-full aspect-[3/4] relative overflow-hidden bg-zinc-100">
                                 <img
                                   src={resolveApiUrl(photoUrl)}
                                   alt={item.label}
@@ -1504,20 +1506,20 @@ export default function SessionManagerModal({
                                 />
                                 {/* Checkbox badge */}
                                 <div className={`absolute top-1 right-1 w-5 h-5 rounded-md flex items-center justify-center transition-colors shadow-xs ${
-                                  isChecked ? 'bg-rose-500 text-white' : 'bg-slate-900/50 text-white/40 border border-white/60'
+                                  isChecked ? 'bg-rose-500 text-white' : 'bg-white/50 text-white/40 border border-white/60'
                                 }`}>
                                   {isChecked ? <Check size={13} strokeWidth={3} /> : null}
                                 </div>
                                 {/* Frame badge if composite */}
                                 {item.isComposite && (
                                   <div className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-[9px] font-bold text-white flex items-center gap-0.5">
-                                    <Layers size={9} className="text-rose-400" />
+                                    <Layers size={9} className="text-rose-600" />
                                     <span>Frame</span>
                                   </div>
                                 )}
                               </div>
                               <div className="py-1.5 px-1.5 w-full text-center bg-white flex flex-col items-center">
-                                <span className={`text-[11px] font-extrabold ${isChecked ? 'text-rose-600' : 'text-slate-500'}`}>
+                                <span className={`text-[11px] font-extrabold ${isChecked ? 'text-rose-600' : 'text-zinc-500'}`}>
                                   {item.label}
                                 </span>
                                 {/* Copies stepper per checked photo: borderless & larger touch targets */}
@@ -1535,12 +1537,12 @@ export default function SessionManagerModal({
                                           [idx]: Math.max(1, (prev[idx] || 1) - 1)
                                         }));
                                       }}
-                                      className="w-6 h-6 rounded-full flex items-center justify-center bg-slate-100 hover:bg-rose-100 hover:text-rose-600 active:bg-rose-200 text-slate-700 font-bold text-xs cursor-pointer active:scale-90 transition-all select-none"
+                                      className="w-6 h-6 rounded-full flex items-center justify-center bg-zinc-100 hover:bg-rose-100 hover:text-rose-600 active:bg-rose-200 text-zinc-700 font-bold text-xs cursor-pointer active:scale-90 transition-all select-none"
                                       title="Kurangi lembar"
                                     >
                                       -
                                     </button>
-                                    <span className="min-w-[18px] text-center text-xs font-black text-slate-800 select-none">
+                                    <span className="min-w-[18px] text-center text-xs font-black text-zinc-800 select-none">
                                       {itemCopies[idx] || 1}
                                     </span>
                                     <button
@@ -1552,7 +1554,7 @@ export default function SessionManagerModal({
                                           [idx]: Math.min(10, (prev[idx] || 1) + 1)
                                         }));
                                       }}
-                                      className="w-6 h-6 rounded-full flex items-center justify-center bg-slate-100 hover:bg-rose-100 hover:text-rose-600 active:bg-rose-200 text-slate-700 font-bold text-xs cursor-pointer active:scale-90 transition-all select-none"
+                                      className="w-6 h-6 rounded-full flex items-center justify-center bg-zinc-100 hover:bg-rose-100 hover:text-rose-600 active:bg-rose-200 text-zinc-700 font-bold text-xs cursor-pointer active:scale-90 transition-all select-none"
                                       title="Tambah lembar"
                                 >
                                       +
@@ -1577,11 +1579,11 @@ export default function SessionManagerModal({
             </div>
 
             {/* Footer Buttons */}
-            <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/70 flex items-center gap-2.5 shrink-0">
+            <div className="p-4 sm:p-5 border-t border-zinc-100 bg-zinc-50/70 flex items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsPrintChoiceOpen(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+                className="px-4 py-2.5 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-100 text-zinc-700 font-bold text-xs transition-colors cursor-pointer"
               >
                 Batal
               </button>
@@ -1594,7 +1596,7 @@ export default function SessionManagerModal({
                   setIsPrintChoiceOpen(false);
                   handleExecutePrint(targetSession, printMode, selectedPoseIndices);
                 }}
-                className="flex-1 py-2.5 px-4 bg-slate-900 hover:bg-black disabled:opacity-40 text-white font-extrabold rounded-xl shadow-md flex items-center justify-center gap-2 text-xs sm:text-sm transition-all cursor-pointer active:scale-98"
+                className="flex-1 py-2.5 px-4 bg-white hover:bg-black disabled:opacity-40 text-white font-extrabold rounded-xl shadow-md flex items-center justify-center gap-2 text-xs sm:text-sm transition-all cursor-pointer active:scale-98"
               >
                 {isPrinting ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />}
                 <span>
@@ -1621,7 +1623,7 @@ export default function SessionManagerModal({
             role="dialog"
             aria-modal="true"
             aria-label="QR Code Link Download"
-            className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4"
+            className="fixed inset-0 z-[10000] flex items-center justify-center bg-white/50 backdrop-blur-sm p-4"
             onClick={() => setQrModalData(null)}
           >
             <motion.div
@@ -1629,14 +1631,14 @@ export default function SessionManagerModal({
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.94, opacity: 0 }}
               transition={{ duration: 0.16 }}
-              className="bg-white border border-slate-200/90 rounded-2xl p-6 max-w-sm w-full text-center relative shadow-2xl"
+              className="bg-white border border-zinc-200/90 rounded-2xl p-6 max-w-sm w-full text-center relative shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <button
                 type="button"
                 onClick={() => setQrModalData(null)}
                 aria-label="Tutup"
-                className="absolute top-3.5 right-3.5 p-1.5 rounded-full bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
+                className="absolute top-3.5 right-3.5 p-1.5 rounded-full bg-zinc-100 hover:bg-rose-50 text-zinc-500 hover:text-rose-600 transition-colors cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -1645,17 +1647,17 @@ export default function SessionManagerModal({
                 <QrCode size={22} className="text-rose-500" />
               </div>
 
-              <h3 className="text-base font-extrabold text-slate-900 mb-1">
+              <h3 className="text-base font-extrabold text-zinc-900 mb-1">
                 Scan untuk Download
               </h3>
-              <p className="text-xs text-slate-500 mb-4 leading-relaxed">
+              <p className="text-xs text-zinc-500 mb-4 leading-relaxed">
                 Arahkan kamera HP ke QR code di bawah untuk menyimpan foto sesi ini.
               </p>
 
               {/* QR Image Box */}
-              <div className="p-3 bg-white border border-slate-200 rounded-2xl inline-block mb-4 shadow-xs">
+              <div className="p-3 bg-white border border-zinc-200 rounded-2xl inline-block mb-4 shadow-xs">
                 {qrModalData.isLoadingQr ? (
-                  <div className="w-48 h-48 flex flex-col items-center justify-center text-slate-500 gap-2">
+                  <div className="w-48 h-48 flex flex-col items-center justify-center text-zinc-500 gap-2">
                     <RefreshCw className="animate-spin text-rose-500" size={26} />
                     <span className="text-xs font-semibold">Membuat QR...</span>
                   </div>
@@ -1666,7 +1668,7 @@ export default function SessionManagerModal({
                     className="w-48 h-48 object-contain"
                   />
                 ) : (
-                  <div className="w-48 h-48 flex items-center justify-center text-slate-400 text-xs">
+                  <div className="w-48 h-48 flex items-center justify-center text-zinc-500 text-xs">
                     QR tidak tersedia
                   </div>
                 )}
@@ -1693,12 +1695,12 @@ export default function SessionManagerModal({
                 })();
                 return (
                   <>
-                    <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs mb-3.5">
+                    <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs mb-3.5">
                       <input
                         type="text"
                         readOnly
                         value={displayDownloadUrl}
-                        className="bg-transparent text-slate-600 font-mono text-[11px] px-2 flex-1 outline-none select-all truncate"
+                        className="bg-transparent text-zinc-600 font-mono text-[11px] px-2 flex-1 outline-none select-all truncate"
                       />
                       <button
                         type="button"
@@ -1725,7 +1727,7 @@ export default function SessionManagerModal({
                           : '_blank'
                       }
                       rel="noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 text-xs text-slate-600 hover:text-rose-600 font-semibold transition-colors"
+                      className="inline-flex items-center justify-center gap-1.5 text-xs text-zinc-600 hover:text-rose-600 font-semibold transition-colors"
                     >
                       <span>Buka Halaman Download</span>
                       <ExternalLink size={13} />
@@ -1754,20 +1756,20 @@ export default function SessionManagerModal({
               initial={{ scale: 0.92, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.92, opacity: 0 }}
-              className="bg-slate-900 border border-rose-500/40 rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl relative"
+              className="bg-white border border-rose-500/40 rounded-3xl p-6 max-w-sm w-full text-center shadow-2xl relative"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500/30 text-rose-400 flex items-center justify-center mx-auto mb-3">
+              <div className="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-500/30 text-rose-600 flex items-center justify-center mx-auto mb-3">
                 <Trash2 size={24} />
               </div>
 
               <h3 id="delete-dialog-title" className="text-lg font-bold text-white mb-1">
                 Hapus Sesi &amp; File Foto?
               </h3>
-              <p className="text-xs text-slate-400 mb-2">
-                Sesi <span className="font-mono text-rose-300 font-bold">{deleteConfirmSession.id.slice(0, 16)}...</span> beserta seluruh file foto komposit dan fotonya akan dihapus permanen dari server.
+              <p className="text-xs text-zinc-500 mb-2">
+                Sesi <span className="font-mono text-rose-700 font-bold">{deleteConfirmSession.id.slice(0, 16)}...</span> beserta seluruh file foto komposit dan fotonya akan dihapus permanen dari server.
               </p>
-              <p className="text-[11px] text-rose-400 font-semibold mb-5">
+              <p className="text-[11px] text-rose-600 font-semibold mb-5">
                 Tindakan ini tidak dapat dibatalkan!
               </p>
 
@@ -1776,7 +1778,7 @@ export default function SessionManagerModal({
                   type="button"
                   onClick={() => setDeleteConfirmSession(null)}
                   disabled={isDeleting}
-                  className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs transition-all cursor-pointer"
+                  className="flex-1 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 font-bold text-xs transition-all cursor-pointer"
                 >
                   Batal
                 </button>
@@ -1822,7 +1824,7 @@ export default function SessionManagerModal({
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-80 px-4 py-2.5 rounded-2xl bg-slate-950/95 border border-slate-700/80 text-white text-xs font-semibold shadow-2xl shadow-black flex items-center gap-2"
+            className="fixed bottom-6 left-1/2 -translate-x-1/2 z-80 px-4 py-2.5 rounded-2xl bg-zinc-100/95 border border-zinc-200 text-zinc-900 text-xs font-semibold shadow-2xl shadow-black flex items-center gap-2"
           >
             <span>{toastMessage}</span>
           </motion.div>

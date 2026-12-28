@@ -159,7 +159,13 @@ export default function App() {
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        lockIfExpired();
+        const storedTs = readAdminSessionTimestamp();
+        if (storedTs > 0) {
+          adminLastActivityRef.current = storedTs;
+          touchAdminSession();
+        } else if (adminLastActivityRef.current > 0) {
+          lockIfExpired();
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);

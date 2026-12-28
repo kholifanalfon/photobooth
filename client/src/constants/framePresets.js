@@ -11,6 +11,18 @@ export const PAPER_PRESETS = {
     landscape: { width: 1800, height: 1200 },
     hasOrientation: true
   },
+  'story': {
+    id: 'story',
+    name: 'Story 9:16 (1080 × 1920 px)',
+    label: 'Story 9:16',
+    desc: 'Format Layar Penuh Instagram Story / Mobile (1080 × 1920 px)',
+    widthMm: null,
+    heightMm: null,
+    dpi: 300,
+    portrait: { width: 1080, height: 1920 },
+    landscape: { width: 1920, height: 1080 },
+    hasOrientation: true
+  },
   '3x5cm': {
     id: '3x5cm',
     name: '3 × 5 cm (30 × 50 mm)',
@@ -308,3 +320,84 @@ export const resolveSlotsPhotoMapping = (slots) => {
     uniquePhotoCount: Math.max(1, uniquePhotos.size)
   };
 };
+
+export const PHOTOBOOTH_DYNAMIC_FIELDS = [
+  { value: 'title', label: 'Judul Photobooth (Config Title)', defaultText: 'The Wedding Celebration' },
+  { value: 'coupleNames', label: 'Nama Pasangan / Acara', defaultText: 'Raka & Nadia' },
+  { value: 'subtitle', label: 'Subjudul / Keterangan', defaultText: 'Abadikan momen bahagia Anda di sini' },
+  { value: 'eventDate', label: 'Tanggal Acara', defaultText: '28 Desember 2026' },
+  { value: 'venue', label: 'Lokasi / Event', defaultText: 'Grand Ballroom' },
+  { value: 'monogram', label: 'Inisial / Monogram', defaultText: 'R & N' },
+  { value: 'customText', label: 'Teks Kustom', defaultText: 'Special Memory' },
+  { value: 'footer', label: 'Footer / Watermark', defaultText: 'PHOTOBOOTH MEMORY' }
+];
+
+export const PHOTOBOOTH_STUDIO_FONTS = [
+  { label: 'Cinzel (Royal Heritage Serif)', value: "'Cinzel', serif", category: 'Serif' },
+  { label: 'Alex Brush (Calligraphy)', value: "'Alex Brush', cursive", category: 'Script' },
+  { label: 'Playfair Display (Editorial)', value: "'Playfair Display', serif", category: 'Serif' },
+  { label: 'Cormorant Garamond (Classic)', value: "'Cormorant Garamond', serif", category: 'Serif' },
+  { label: 'Dynalight (Romantic Script)', value: "'Dynalight', cursive", category: 'Script' },
+  { label: 'Montserrat (Clean Sans)', value: "'Montserrat', sans-serif", category: 'Sans' },
+  { label: 'Plus Jakarta Sans (Modern)', value: "'Plus Jakarta Sans', sans-serif", category: 'Sans' },
+  { label: 'Poppins (Geometric)', value: "'Poppins', sans-serif", category: 'Sans' }
+];
+
+function extractMonogram(names) {
+  if (!names || typeof names !== 'string') return '';
+  const parts = names
+    .split(/\s*(?:&|and|dan|\+)\s*/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0].toUpperCase()} & ${parts[1][0].toUpperCase()}`;
+  }
+  return parts[0] ? parts[0].slice(0, 2).toUpperCase() : '';
+}
+
+export function buildPhotoboothPreviewData(config = {}, activeEvent = null) {
+  const coupleNames =
+    config?.coupleNames ||
+    activeEvent?.name ||
+    '';
+  const title =
+    config?.title ||
+    activeEvent?.name ||
+    '';
+  const subtitle = config?.subtitle || '';
+  const eventDate =
+    config?.eventDate ||
+    activeEvent?.date ||
+    '';
+  const venue =
+    activeEvent?.location ||
+    activeEvent?.venue ||
+    '';
+  const monogram = extractMonogram(coupleNames);
+
+  return {
+    title,
+    coupleNames,
+    subtitle,
+    eventDate,
+    venue,
+    monogram,
+    customText: '',
+    footer: config?.title ? `${config.title}` : 'PHOTOBOOTH MEMORY'
+  };
+}
+
+export function resolvePhotoboothDynamicText(layer, previewData = {}) {
+  if (!layer) return '';
+  if (layer.field === 'customText') {
+    return layer.fallbackText || '';
+  }
+
+  const val = previewData?.[layer.field];
+  if (val && String(val).trim()) {
+    return String(val);
+  }
+
+  const fieldOption = PHOTOBOOTH_DYNAMIC_FIELDS.find((f) => f.value === layer.field);
+  return layer.fallbackText || fieldOption?.defaultText || '';
+}

@@ -3,177 +3,187 @@
     {
       "id": "frame-4r-1photo",
       "name": "Bingkai 1 Foto",
-      "enabled": true,
-      "orientation": "portrait",
-      "width": 1200,
-      "height": 1800,
-      "imageUrl": "/frames/frame_4r_1photo.png",
-      "layerMode": "background",
-      "photoCount": 1,
       "slots": [
         {
-          "id": 1,
           "x": 100,
-          "y": 240,
+          "y": 230,
+          "id": 1,
           "width": 1000,
           "height": 1300,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         }
-      ]
+      ],
+      "width": 1200,
+      "height": 1800,
+      "enabled": true,
+      "imageUrl": "/frames/frame_4r_1photo.png",
+      "isGlobal": true,
+      "layerMode": "background",
+      "photoCount": 1,
+      "orientation": "portrait",
+      "assignedEventIds": []
     },
     {
       "id": "frame-4r-2photos",
       "name": "Bingkai 2 Foto",
-      "enabled": true,
-      "orientation": "portrait",
-      "width": 1200,
-      "height": 1800,
-      "imageUrl": "/frames/frame_4r_2photos.png",
-      "layerMode": "background",
-      "photoCount": 2,
       "slots": [
         {
-          "id": 1,
           "x": 100,
           "y": 240,
+          "id": 1,
           "width": 1000,
           "height": 630,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         },
         {
-          "id": 2,
           "x": 100,
           "y": 910,
+          "id": 2,
           "width": 1000,
           "height": 630,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         }
-      ]
+      ],
+      "width": 1200,
+      "height": 1800,
+      "enabled": true,
+      "imageUrl": "/frames/frame_4r_2photos.png",
+      "isGlobal": true,
+      "layerMode": "background",
+      "photoCount": 2,
+      "orientation": "portrait",
+      "assignedEventIds": []
     },
     {
       "id": "frame-4r-3photos",
       "name": "Bingkai 3 Foto",
-      "enabled": true,
-      "orientation": "portrait",
-      "width": 1200,
-      "height": 1800,
-      "imageUrl": "/frames/frame_4r_3photos.png",
-      "layerMode": "background",
-      "photoCount": 3,
       "slots": [
         {
-          "id": 1,
           "x": 80,
           "y": 240,
+          "id": 1,
           "width": 500,
           "height": 640,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         },
         {
-          "id": 2,
           "x": 620,
           "y": 240,
+          "id": 2,
           "width": 500,
           "height": 640,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         },
         {
-          "id": 3,
           "x": 80,
           "y": 920,
+          "id": 3,
           "width": 1040,
           "height": 620,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         }
-      ]
+      ],
+      "width": 1200,
+      "height": 1800,
+      "enabled": true,
+      "imageUrl": "/frames/frame_4r_3photos.png",
+      "isGlobal": true,
+      "layerMode": "background",
+      "photoCount": 3,
+      "orientation": "portrait",
+      "assignedEventIds": []
     },
     {
       "id": "frame-4r-4photos",
       "name": "Bingkai 4 Foto",
-      "enabled": true,
-      "orientation": "portrait",
-      "width": 1200,
-      "height": 1800,
-      "imageUrl": "/frames/frame_4r_4photos.png",
-      "layerMode": "background",
-      "photoCount": 4,
       "slots": [
         {
+          "x": 80,
+          "y": 240,
           "id": 1,
-          "x": 80,
-          "y": 240,
           "width": 500,
           "height": 630,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         },
         {
+          "x": 620,
+          "y": 240,
           "id": 2,
-          "x": 620,
-          "y": 240,
           "width": 500,
           "height": 630,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         },
         {
-          "id": 3,
           "x": 80,
           "y": 910,
+          "id": 3,
           "width": 500,
           "height": 630,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         },
         {
-          "id": 4,
           "x": 620,
           "y": 910,
+          "id": 4,
           "width": 500,
           "height": 630,
           "radius": 8,
-          "borderWidth": 3,
-          "borderColor": "#1E293B"
+          "borderColor": "#1E293B",
+          "borderWidth": 3
         }
-      ]
+      ],
+      "width": 1200,
+      "height": 1800,
+      "enabled": true,
+      "imageUrl": "/frames/frame_4r_4photos.png",
+      "isGlobal": true,
+      "layerMode": "background",
+      "photoCount": 4,
+      "orientation": "portrait",
+      "assignedEventIds": []
     }
   ],
   "customFrame": {
     "id": "frame-4r-1photo",
     "name": "Bingkai 1 Foto",
-    "enabled": true,
-    "orientation": "portrait",
-    "width": 1200,
-    "height": 1800,
-    "imageUrl": "/frames/frame_4r_1photo.png",
-    "layerMode": "background",
-    "photoCount": 1,
     "slots": [
       {
-        "id": 1,
         "x": 100,
-        "y": 240,
+        "y": 230,
+        "id": 1,
         "width": 1000,
         "height": 1300,
         "radius": 8,
-        "borderWidth": 3,
-        "borderColor": "#1E293B"
+        "borderColor": "#1E293B",
+        "borderWidth": 3
       }
-    ]
+    ],
+    "width": 1200,
+    "height": 1800,
+    "enabled": true,
+    "imageUrl": "/frames/frame_4r_1photo.png",
+    "isGlobal": true,
+    "layerMode": "background",
+    "photoCount": 1,
+    "orientation": "portrait",
+    "assignedEventIds": []
   }
 }

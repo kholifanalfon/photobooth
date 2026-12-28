@@ -75,8 +75,8 @@ import { SLOT_PRESETS, MODERN_4R_FRAMES } from '../constants/framePresets.js';
 const LOCAL_STORAGE_KEY = 'photobooth_landing_config';
 
 const DEFAULT_CONFIG = {
-  title: 'Capture The Magic! ✨',
-  subtitle: 'Sentuh tombol untuk membuka kotak hadiah dan memulai sesi fotomu.',
+  title: 'Abadikan Momen Anda',
+  subtitle: 'Siapkan pose terbaik, foto langsung siap cetak dan diunduh.',
   eventDate: 'Saturday, 17 October 2026',
   coupleNames: 'Kevin & Sheila',
   videoUrl: '',
@@ -724,7 +724,7 @@ export default function LandingPage({
           onClick={togglePlayPauseVideo}
           aria-label={isVideoPlaying ? 'Jeda Video Background' : 'Putar Video Background'}
           title={isVideoPlaying ? 'Jeda Video Background' : 'Putar Video Background'}
-          className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 z-30 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white shadow-lg shadow-rose-300/50 flex items-center justify-center cursor-pointer transition-transform active:scale-90"
+          className="absolute bottom-4 right-4 sm:bottom-6 sm:right-6 z-30 w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-rose-600 hover:bg-rose-700 text-white shadow-md flex items-center justify-center cursor-pointer transition-colors active:scale-95"
         >
           {isVideoPlaying ? (
             <Pause size={17} className="fill-white" />
@@ -1129,7 +1129,7 @@ export default function LandingPage({
             <motion.div
               animate={isOpen ? { scale: [1, 1.15, 0.95], rotate: [0, -3, 3, 0] } : {}}
               transition={{ duration: 0.5 }}
-              className="w-36 h-36 sm:w-44 sm:h-44 bg-rose-500 rounded-3xl relative flex items-center justify-center shadow-lg hover:shadow-xl transition-all"
+              className="w-36 h-36 sm:w-44 sm:h-44 bg-rose-600 rounded-2xl relative flex items-center justify-center shadow-lg transition-all"
             >
               {/* Ribbon Vertical */}
               <div className="absolute w-8 sm:w-10 h-full bg-amber-300" />
@@ -1204,7 +1204,7 @@ export default function LandingPage({
                       className={`h-full rounded-full transition-all duration-200 ${
                         cacheProgress.isComplete
                           ? 'bg-emerald-400'
-                          : 'bg-gradient-to-r from-rose-500 to-pink-500'
+                          : 'bg-rose-600'
                       }`}
                       style={{ width: `${Math.min(100, Math.max(0, cacheProgress.percent))}%` }}
                     />
