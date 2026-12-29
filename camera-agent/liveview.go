@@ -100,7 +100,7 @@ func handleLiveView(cfg Config, bus *EventBus) http.HandlerFunc {
 		curMode := getRuntimeCameraMode(cfg.CameraMode)
 		if source == "sim" || curMode == "ftp" || ip == "" {
 			if bus != nil {
-				bus.Log("cam", levelInfo, "live preview stream started (source=camera-sim)")
+				bus.Log("cam", levelInfo, fmt.Sprintf("live preview stream started (source=%s)", getActiveSimProfile().Model))
 			}
 			ticker := time.NewTicker(33 * time.Millisecond)
 			defer ticker.Stop()

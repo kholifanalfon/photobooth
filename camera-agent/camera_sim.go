@@ -26,7 +26,7 @@ func handleCameraSimPage(localIP string, bus *EventBus) http.HandlerFunc {
 		clientIP := detectClientIP(r)
 		if bus != nil {
 			bus.Emit(AgentEvent{Kind: EventSimClient, ClientIP: clientIP})
-			bus.Log("cam", levelInfo, fmt.Sprintf("camera simulator opened from %s", clientIP))
+			bus.Log("cam", levelInfo, fmt.Sprintf("%s connected from %s", getActiveSimProfile().Model, clientIP))
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = fmt.Fprintf(w, cameraSimHTML, clientIP, localIP)
