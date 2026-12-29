@@ -1464,6 +1464,15 @@ func main() {
 			log.Fatalf("[photobooth-agent] failed to create watch dir %q: %v", cfg.WatchDir, err)
 		}
 	}
+	if cfg.TLSCert == "./cert.pem" || cfg.TLSKey == "./key.pem" {
+		certDir := filepath.Dir(cfg.WatchDir)
+		if cfg.TLSCert == "./cert.pem" {
+			cfg.TLSCert = filepath.Join(certDir, "cert.pem")
+		}
+		if cfg.TLSKey == "./key.pem" {
+			cfg.TLSKey = filepath.Join(certDir, "key.pem")
+		}
+	}
 
 	localIP := getLocalIP()
 	hub := newSSEHub()
