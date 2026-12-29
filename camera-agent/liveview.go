@@ -142,6 +142,7 @@ func handleLiveView(cfg Config, bus *EventBus) http.HandlerFunc {
 			bus.Log("gphoto", levelInfo, fmt.Sprintf("live preview stream started (ptpip:%s)", ip))
 		}
 		cmd := exec.CommandContext(r.Context(), gphotoPath, "--port=ptpip:"+ip, "--capture-movie", "--stdout")
+		cmd.Env = gphotoEnv(gphotoPath)
 		stdout, err := cmd.StdoutPipe()
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

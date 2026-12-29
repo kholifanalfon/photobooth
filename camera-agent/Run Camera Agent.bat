@@ -11,12 +11,16 @@ if not defined _PB_MAX (
   start "" /max "%~f0"
   exit /b
 )
-if exist "dist\camera-agent-windows-amd64.exe" (
+if exist "photobooth-agent-windows-amd64.exe" (
+  "photobooth-agent-windows-amd64.exe"
+) else if exist "dist\photobooth-agent-windows-amd64.exe" (
+  "dist\photobooth-agent-windows-amd64.exe"
+) else if exist "dist\camera-agent-windows-amd64.exe" (
   "dist\camera-agent-windows-amd64.exe"
 ) else if exist "camera-agent.exe" (
   "camera-agent.exe"
 ) else (
-  echo Binary camera-agent.exe belum ditemukan. Jalankan build.sh dulu.
+  echo Binary photobooth-agent-windows-amd64.exe belum ditemukan. Jalankan build.sh dulu.
 )
 echo.
 pause

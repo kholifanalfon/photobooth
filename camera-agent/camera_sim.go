@@ -116,6 +116,15 @@ const cameraSimHTML = `<!doctype html>
           <input id="ftpPass" value="1234">
         </div>
       </div>
+      <div style="margin-bottom:12px;">
+        <label>Profil Kamera PTP/IP (Port 15740)</label>
+        <select id="camProfile" style="width:100%;padding:10px 12px;border-radius:10px;border:1px solid #27272a;background:#09090b;color:#f4f4f5;font-size:14px;">
+          <option value="canon-70d">Canon EOS 70D</option>
+          <option value="sony-a7iii">Sony A7 III (ILCE-7M3)</option>
+          <option value="nikon-z6">Nikon Z6</option>
+          <option value="fuji-xt4">Fujifilm X-T4</option>
+        </select>
+      </div>
       <button id="startBtn">Mulai Kamera</button>
       <div id="setupErr" class="status err" style="display:none;margin-top:10px;"></div>
     </div>
@@ -402,6 +411,25 @@ const cameraSimHTML = `<!doctype html>
         shutterBtn.disabled = false;
       }
     });
+  </script>
+  <script>
+    (function() {
+      const sel = document.getElementById('camProfile');
+      if (!sel) return;
+      fetch('/api/sim/profile').then(r => r.json()).then(d => {
+        if (d && Array.isArray(d.profiles)) {
+          sel.innerHTML = d.profiles.map(p => '<option value="' + p.id + '">' + p.model + ' (' + p.manufacturer + ')</option>').join('');
+        }
+        if (d && d.active && d.active.id) sel.value = d.active.id;
+      }).catch(() => {});
+      sel.addEventListener('change', () => {
+        fetch('/api/sim/profile', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: sel.value })
+        }).catch(() => {});
+      });
+    })();
   </script>
 </body>
 </html>`

@@ -4,11 +4,39 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 )
+
+func gphotoEnv(gphotoPath string) []string {
+	env := os.Environ()
+	dir := filepath.Dir(gphotoPath)
+	if sub := findFirstSubdir(filepath.Join(dir, "lib", "libgphoto2")); sub != "" {
+		env = append(env, "CAMLIBS="+sub)
+	}
+	if sub := findFirstSubdir(filepath.Join(dir, "lib", "libgphoto2_port")); sub != "" {
+		env = append(env, "IOLIBS="+sub)
+	}
+	return env
+}
+
+func findFirstSubdir(parent string) string {
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return ""
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			return filepath.Join(parent, e.Name())
+		}
+	}
+	return ""
+}
 
 const gphotoCmdTimeout = 15 * time.Second
 
@@ -33,6 +61,7 @@ func runGphotoCommand(gphotoPath string, action string, args ...string) gphotoRe
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, gphotoPath, args...)
+	cmd.Env = gphotoEnv(gphotoPath)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -107,6 +136,74 @@ func filterCameras(cameras []string, query string) []string {
 		}
 	}
 	return out
+}
+
+func tryGphotoDaemonCapture(mode, outFile string) bool {
+	body := fmt.Sprintf(`{"mode":%q,"outFile":%q}`, mode, outFile)
+	client := &http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Post("http://127.0.0.1:8089/capture", "application/json", strings.NewReader(body))
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
+func resolveGphotoDaemonPath() string {
+	names := []string{"photobooth-gphoto-daemon"}
+	if runtime.GOOS == "windows" {
+		names = []string{"photobooth-gphoto-daemon-windows-amd64.exe", "photobooth-gphoto-daemon.exe"}
+	}
+	dirs := []string{"."}
+	if exe, err := os.Executable(); err == nil {
+		exeDir := filepath.Dir(exe)
+		dirs = append(dirs, exeDir, filepath.Join(exeDir, "dist"))
+	}
+	for _, d := range dirs {
+		for _, n := range names {
+			p := filepath.Join(d, n)
+			if info, err := os.Stat(p); err == nil && !info.IsDir() {
+				if abs, err := filepath.Abs(p); err == nil {
+					return abs
+				}
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+func ensureGphotoDaemon(ip string) error {
+	if ip == "" {
+		return nil
+	}
+	client := &http.Client{Timeout: 1 * time.Second}
+	if resp, err := client.Get("http://127.0.0.1:8089/status"); err == nil {
+		resp.Body.Close()
+		// Daemon already running — tell it to connect to this IP.
+		reqBody := fmt.Sprintf(`{"ip":%q}`, ip)
+		cResp, cErr := client.Post("http://127.0.0.1:8089/connect", "application/json", strings.NewReader(reqBody))
+		if cErr != nil {
+			return cErr
+		}
+		cResp.Body.Close()
+		return nil
+	}
+
+	daemonPath := resolveGphotoDaemonPath()
+	if daemonPath == "" {
+		return nil // fallback to direct gphoto2 if daemon binary not present
+	}
+	var cmd *exec.Cmd
+	if runtime.GOOS == "windows" {
+		cmd = exec.Command("cmd", "/c", "start", "Photobooth gPhoto2 Daemon", daemonPath, "-ip="+ip)
+	} else if runtime.GOOS == "darwin" {
+		script := fmt.Sprintf(`tell application "Terminal" to do script "'%s' -ip='%s'"`, daemonPath, ip)
+		cmd = exec.Command("osascript", "-e", script)
+	} else {
+		cmd = exec.Command(daemonPath, "-ip="+ip)
+	}
+	return cmd.Start()
 }
 
 func supportsWirelessLivePreview(abilitiesOutput string) bool {

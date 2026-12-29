@@ -84,7 +84,11 @@ func resolveGphoto2Path() (path string, source string) {
 		filepath.Join("bin", subDir, binName),
 	}
 	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "bin", subDir, binName))
+		exeDir := filepath.Dir(exe)
+		candidates = append(candidates,
+			filepath.Join(exeDir, "bin", subDir, binName),
+			filepath.Join(exeDir, "..", "bin", subDir, binName),
+		)
 	}
 	for _, c := range candidates {
 		if info, err := os.Stat(c); err == nil && !info.IsDir() {
@@ -324,6 +328,7 @@ func runInteractiveTUI(cfg *Config) {
 		if cfg.CameraIP != "" && gphotoPath != "" {
 			fmt.Printf("  %s..%s menguji ptpip:%s\n", ansiMuted, ansiReset, cfg.CameraIP)
 			cmd := exec.Command(gphotoPath, "--port=ptpip:"+cfg.CameraIP, "--summary")
+			cmd.Env = gphotoEnv(gphotoPath)
 			if err := cmd.Run(); err != nil {
 				fmt.Printf("  %sfail%s %v\n", ansiRed, ansiReset, err)
 			} else {
@@ -838,6 +843,7 @@ func handleFTPConn(conn net.Conn, watchDir, localIP string) {
 
 func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[string]bool, mu *sync.Mutex, client *http.Client, bus *EventBus) {
 	mux := http.NewServeMux()
+	registerSimProfileRoutes(mux)
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1170,15 +1176,21 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 			} else {
 				dispatched = true
 				go func(bin, ip, m, id string) {
+					outFile := filepath.Join(cfg.WatchDir, id+".jpg")
+					if tryGphotoDaemonCapture(m, outFile) {
+						log.Printf("[camera] trigger sent via gphoto-daemon (mode=%s ip=%s)", m, ip)
+						return
+					}
 					var args []string
 					if m == "hybrid" {
 						args = []string{"--port=ptpip:" + ip, "--trigger-capture"}
 					} else {
-						outFile := filepath.Join(cfg.WatchDir, id+".jpg")
 						args = []string{"--port=ptpip:" + ip, "--capture-image-and-download", "--force-overwrite", "--filename=" + outFile}
 					}
 					log.Printf("[camera] exec: %s %s", bin, strings.Join(args, " "))
-					out, err := exec.Command(bin, args...).CombinedOutput()
+					cmd := exec.Command(bin, args...)
+					cmd.Env = gphotoEnv(bin)
+					out, err := cmd.CombinedOutput()
 					if err != nil {
 						log.Printf("[camera] gphoto2 error: %v (%s)", err, strings.TrimSpace(string(out)))
 						hub.broadcast("camera-error", map[string]any{
@@ -1386,8 +1398,18 @@ func main() {
 	printTLSInsecure := flag.Bool("print-tls-insecure", false, "Skip TLS verification for local IP WSS")
 	printDryRun := flag.Bool("print-dry-run", false, "Simulate silent printing without sending to printer")
 	noPrompt := flag.Bool("no-prompt", false, "Skip interactive TUI setup wizard")
+	doUpdate := flag.Bool("update", false, "Download and install the latest photobooth-agent binary from GitHub Release")
 	pollMs := flag.Int("poll-ms", 250, "Folder poll interval in milliseconds")
 	flag.Parse()
+
+	cleanupOldBinary()
+	if *doUpdate {
+		if err := runSelfUpdate(); err != nil {
+			fmt.Fprintf(os.Stderr, "Update gagal: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	cfg := Config{
 		ServerURL:        strings.TrimRight(*serverURL, "/"),
@@ -1420,6 +1442,15 @@ func main() {
 
 	localIP := getLocalIP()
 	hub := newSSEHub()
+	startPTPIPSimServer(":15740", func() {
+		shotID := fmt.Sprintf("sim-%d", time.Now().UnixMilli())
+		hub.broadcast("shutter-triggered", map[string]any{
+			"shotId":    shotID,
+			"eventId":   cfg.EventID,
+			"mode":      "ptpip-sim",
+			"timestamp": time.Now().UnixMilli(),
+		})
+	})
 	client := &http.Client{Timeout: 30 * time.Second}
 	bus := newEventBus()
 

@@ -243,6 +243,16 @@ func (m tuiModel) Init() tea.Cmd {
 	return m.gSpinner.Tick
 }
 
+type updateDoneMsg struct {
+	err error
+}
+
+func runUpdateCmd() tea.Cmd {
+	return func() tea.Msg {
+		return updateDoneMsg{err: runSelfUpdate()}
+	}
+}
+
 func (m tuiModel) runGphotoAsync(tab gphotoTab) tea.Cmd {
 	path := m.gphotoPath
 	ip := strings.TrimSpace(m.gPTPIPInput.Value())
@@ -275,7 +285,17 @@ func (m tuiModel) runGphotoAsync(tab gphotoTab) tea.Cmd {
 					Err:    fmt.Errorf("IP kamera belum diisi"),
 				}
 			} else {
-				res = runGphotoCommand(path, "ptpip-test", "--port=ptpip:"+ip, "--summary")
+				if err := ensureGphotoDaemon(ip); err != nil {
+					res = gphotoResult{
+						Action: "ptpip-test",
+						Err:    err,
+					}
+				} else {
+					res = gphotoResult{
+						Action: "ptpip-test",
+						Output: fmt.Sprintf("gphoto-daemon dijalankan di jendela terpisah untuk ptpip:%s\nKoneksi akan tetap hidup meskipun photobooth-agent di-update/restart.", ip),
+					}
+				}
 			}
 		}
 		return gphotoDoneMsg{res: res}
@@ -308,6 +328,17 @@ func (m tuiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.gSpinner, cmd = m.gSpinner.Update(msg)
 		return m, cmd
+
+	case updateDoneMsg:
+		if msg.err != nil {
+			m.logs = append(m.logs, LogEntry{Time: time.Now(), Tag: "update", Level: levelError, Message: fmt.Sprintf("gagal: %v", msg.err)})
+			m.refreshLogViewport()
+			return m, nil
+		}
+		m.logs = append(m.logs, LogEntry{Time: time.Now(), Tag: "update", Level: levelInfo, Message: "selesai! Merestart photobooth-agent..."})
+		m.refreshLogViewport()
+		_ = reexecSelf()
+		return m, tea.Quit
 
 	case agentEventMsg:
 		switch msg.ev.Kind {
@@ -562,6 +593,10 @@ func (m tuiModel) updateDashboard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if !m.pauseLog {
 			m.logViewport.GotoBottom()
 		}
+	case "u":
+		m.logs = append(m.logs, LogEntry{Time: time.Now(), Tag: "update", Level: levelWarn, Message: "mengunduh versi terbaru dari GitHub Release..."})
+		m.refreshLogViewport()
+		return m, runUpdateCmd()
 	case "g":
 		m.prevView = viewDashboard
 		m.view = viewGphoto
@@ -1144,7 +1179,7 @@ func (m tuiModel) renderDashboard() string {
 		mainBody = lipgloss.JoinVertical(lipgloss.Left, leftBox, rightBox)
 	}
 
-	footer := styleMuted.Render(" [tab] fokus · [g] gphoto2 tools · [p] pause log · [c] clear log · [q] quit")
+	footer := styleMuted.Render(" [tab] fokus · [g] gphoto2 tools · [u] update · [p] pause log · [c] clear log · [q] quit")
 	return lipgloss.JoinVertical(lipgloss.Left, header, mainBody, footer)
 }
 
