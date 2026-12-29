@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -207,16 +206,4 @@ func runSelfUpdate() error {
 
 	fmt.Println("Update selesai! Silakan jalankan ulang photobooth-agent.")
 	return nil
-}
-
-func reexecSelf() error {
-	exePath, err := os.Executable()
-	if err != nil {
-		return err
-	}
-	cmd := exec.Command(exePath, os.Args[1:]...)
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Start()
 }
