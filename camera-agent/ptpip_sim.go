@@ -20,6 +20,7 @@ type simCameraProfile struct {
 	FirmwareVersion string `json:"firmwareVersion"`
 	SingleSession   bool   `json:"singleSession"`
 	SupportsPreview bool   `json:"supportsPreview"`
+	PreviewFPS      int    `json:"previewFps"`
 }
 
 var simCameraProfiles = []simCameraProfile{
@@ -31,6 +32,7 @@ var simCameraProfiles = []simCameraProfile{
 		FirmwareVersion: "1.1.2-sim",
 		SingleSession:   true,
 		SupportsPreview: true,
+		PreviewFPS:      12,
 	},
 	{
 		ID:              "sony-a7iii",
@@ -40,6 +42,7 @@ var simCameraProfiles = []simCameraProfile{
 		FirmwareVersion: "4.01-sim",
 		SingleSession:   false,
 		SupportsPreview: true,
+		PreviewFPS:      20,
 	},
 	{
 		ID:              "nikon-z6",
@@ -49,6 +52,7 @@ var simCameraProfiles = []simCameraProfile{
 		FirmwareVersion: "3.60-sim",
 		SingleSession:   false,
 		SupportsPreview: true,
+		PreviewFPS:      18,
 	},
 	{
 		ID:              "fuji-xt4",
@@ -58,6 +62,7 @@ var simCameraProfiles = []simCameraProfile{
 		FirmwareVersion: "2.10-sim",
 		SingleSession:   false,
 		SupportsPreview: true,
+		PreviewFPS:      15,
 	},
 }
 

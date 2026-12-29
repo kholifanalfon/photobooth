@@ -99,10 +99,16 @@ func handleLiveView(cfg Config, bus *EventBus) http.HandlerFunc {
 		// Use camera simulator MJPEG stream if explicitly requested, mode is ftp, or no PTP/IP camera configured
 		curMode := getRuntimeCameraMode(cfg.CameraMode)
 		if source == "sim" || curMode == "ftp" || ip == "" {
-			if bus != nil {
-				bus.Log("cam", levelInfo, fmt.Sprintf("live preview stream started (source=%s)", getActiveSimProfile().Model))
+			profile := getActiveSimProfile()
+			fps := profile.PreviewFPS
+			if fps <= 0 {
+				fps = 30
 			}
-			ticker := time.NewTicker(33 * time.Millisecond)
+			interval := time.Second / time.Duration(fps)
+			if bus != nil {
+				bus.Log("cam", levelInfo, fmt.Sprintf("live preview stream started (source=%s ~%d FPS)", profile.Model, fps))
+			}
+			ticker := time.NewTicker(interval)
 			defer ticker.Stop()
 			var lastSeq uint64
 			for {
