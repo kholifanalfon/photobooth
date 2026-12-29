@@ -54,10 +54,33 @@ cat > "$APP_DIR/Contents/Info.plist" <<'EOF'
 </plist>
 EOF
 
+SCRIPTS_DIR="$DIST_DIR/macos-pkg-scripts"
+rm -rf "$SCRIPTS_DIR"
+mkdir -p "$SCRIPTS_DIR"
+cat > "$SCRIPTS_DIR/postinstall" <<'POSTINSTALL'
+#!/usr/bin/env bash
+TARGET_USER="${USER:-$(stat -f%Su /dev/console 2>/dev/null || echo "")}"
+USER_HOME="$(eval echo "~${TARGET_USER}")"
+DEFAULT_DIR="${USER_HOME}/Pictures/Photobooth-Inbox"
+mkdir -p "$DEFAULT_DIR"
+
+CHOSEN_DIR="$(sudo -u "$TARGET_USER" osascript -e 'POSIX path of (choose folder with prompt "Select FTP Watch Folder for Photobooth (WATCH_DIR):")' 2>/dev/null || true)"
+if [ -z "$CHOSEN_DIR" ]; then
+  CHOSEN_DIR="$DEFAULT_DIR"
+fi
+mkdir -p "$CHOSEN_DIR"
+echo "WATCH_DIR=${CHOSEN_DIR%/}" > "${USER_HOME}/.photobooth-agent.env"
+chown "$TARGET_USER" "${USER_HOME}/.photobooth-agent.env" 2>/dev/null || true
+exit 0
+POSTINSTALL
+chmod +x "$SCRIPTS_DIR/postinstall"
+
 pkgbuild --root "$APP_DIR" \
+  --scripts "$SCRIPTS_DIR" \
   --install-location "/Applications/Photobooth.app" \
   --identifier "com.photobooth.agent" \
   --version "1.0.0" \
   "$DIST_DIR/Photobooth-${ARCH}.pkg"
+rm -rf "$SCRIPTS_DIR"
 
 echo "Done: $DIST_DIR/Photobooth-${ARCH}.pkg"

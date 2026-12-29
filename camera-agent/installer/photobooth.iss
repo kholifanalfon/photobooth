@@ -27,3 +27,32 @@ Name: "{autodesktop}\Photobooth"; Filename: "{app}\Photobooth.exe"; Tasks: deskt
 
 [Run]
 Filename: "{app}\Photobooth.exe"; Description: "Launch Photobooth"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  FtpDirPage: TInputDirWizardPage;
+
+procedure InitializeWizard;
+begin
+  FtpDirPage := CreateInputDirPage(wpSelectDir,
+    'Select FTP Watch Folder',
+    'Where should camera Wi-Fi FTP photos be saved?',
+    'Choose the folder that Photobooth will watch for incoming FTP photos (WATCH_DIR).',
+    False, '');
+  FtpDirPage.Add('');
+  FtpDirPage.Values[0] := ExpandConstant('{app}\tether-inbox');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  FtpDir: String;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    FtpDir := FtpDirPage.Values[0];
+    if FtpDir = '' then
+      FtpDir := ExpandConstant('{app}\tether-inbox');
+    ForceDirectories(FtpDir);
+    SaveStringToFile(ExpandConstant('{app}\.env'), 'WATCH_DIR=' + FtpDir + #13#10, False);
+  end;
+end;
