@@ -8,9 +8,10 @@ ARCH="${1:-arm64}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
-APP_DIR="$DIST_DIR/Photobooth.app"
+PKG_ROOT="$DIST_DIR/pkg-root"
+APP_DIR="$PKG_ROOT/Photobooth.app"
 
-rm -rf "$APP_DIR" "$DIST_DIR/Photobooth-${ARCH}.pkg"
+rm -rf "$PKG_ROOT" "$DIST_DIR/Photobooth-${ARCH}.pkg"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
 cp "$DIST_DIR/photobooth-agent-macos-${ARCH}" "$APP_DIR/Contents/MacOS/Photobooth-bin"
@@ -99,12 +100,12 @@ exit 0
 POSTINSTALL
 chmod +x "$SCRIPTS_DIR/postinstall"
 
-pkgbuild --root "$APP_DIR" \
+pkgbuild --root "$PKG_ROOT" \
   --scripts "$SCRIPTS_DIR" \
-  --install-location "/Applications/Photobooth.app" \
+  --install-location "/Applications" \
   --identifier "com.photobooth.agent" \
   --version "1.0.0" \
   "$DIST_DIR/Photobooth-${ARCH}.pkg"
-rm -rf "$SCRIPTS_DIR"
+rm -rf "$SCRIPTS_DIR" "$PKG_ROOT"
 
 echo "Done: $DIST_DIR/Photobooth-${ARCH}.pkg"
