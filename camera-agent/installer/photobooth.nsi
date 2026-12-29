@@ -28,6 +28,7 @@ Function .onInit
 FunctionEnd
 
 Function FtpDirPage
+  StrCpy $FtpDir "$INSTDIR\tether-inbox"
   nsDialogs::Create 1018
   Pop $Dialog
   ${If} $Dialog == error

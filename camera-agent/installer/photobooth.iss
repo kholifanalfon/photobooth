@@ -43,6 +43,13 @@ begin
   FtpDirPage.Values[0] := ExpandConstant('{app}\tether-inbox');
 end;
 
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then
+    FtpDirPage.Values[0] := WizardDirValue + '\tether-inbox';
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   FtpDir: String;
