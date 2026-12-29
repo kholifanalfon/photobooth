@@ -1444,7 +1444,25 @@ func main() {
 	isTTY := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
 
 	if err := os.MkdirAll(cfg.WatchDir, 0o755); err != nil {
-		log.Fatalf("[photobooth-agent] failed to create watch dir %q: %v", cfg.WatchDir, err)
+		// Inside /Applications/Photobooth.app (read-only), fall back to ~/.photobooth-agent.env or ~/Pictures/Photobooth-Inbox
+		if home, hErr := os.UserHomeDir(); hErr == nil {
+			fallback := filepath.Join(home, "Pictures", "Photobooth-Inbox")
+			if data, rErr := os.ReadFile(filepath.Join(home, ".photobooth-agent.env")); rErr == nil {
+				for _, line := range strings.Split(string(data), "\n") {
+					if strings.HasPrefix(strings.TrimSpace(line), "WATCH_DIR=") {
+						val := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "WATCH_DIR="))
+						if val != "" {
+							fallback = val
+						}
+					}
+				}
+			}
+			cfg.WatchDir = fallback
+			err = os.MkdirAll(cfg.WatchDir, 0o755)
+		}
+		if err != nil {
+			log.Fatalf("[photobooth-agent] failed to create watch dir %q: %v", cfg.WatchDir, err)
+		}
 	}
 
 	localIP := getLocalIP()
