@@ -1120,22 +1120,29 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		mode := strings.ToLower(strings.TrimSpace(req.Mode))
-		if mode == "" {
-			mode = strings.ToLower(strings.TrimSpace(cfg.CameraMode))
-		}
-
-		// Broadcast remote shutter to any active /camera-sim phone simulator
-		callerIP := detectClientIP(r)
-		hub.broadcast("remote-shutter", map[string]any{
-			"timestamp": time.Now().UnixMilli(),
-			"mode":      mode,
-			"from":      callerIP,
-		})
-		if bus != nil {
-			bus.Log("cam", levelInfo, fmt.Sprintf("trigger dari Photobooth App (%s) -> /camera-sim (mode=%s)", callerIP, mode))
+		agentMode := strings.ToLower(strings.TrimSpace(getRuntimeCameraMode(cfg.CameraMode)))
+		if mode == "" || ((agentMode == "hybrid" || agentMode == "ptpip") && strings.TrimSpace(cfg.CameraIP) != "") {
+			mode = agentMode
 		}
 		if mode == "" {
 			mode = "ftp"
+		}
+
+		// Broadcast remote shutter to any active /camera-sim phone simulator (only in ftp mode)
+		callerIP := detectClientIP(r)
+		if mode == "ftp" {
+			hub.broadcast("remote-shutter", map[string]any{
+				"timestamp": time.Now().UnixMilli(),
+				"mode":      mode,
+				"from":      callerIP,
+			})
+		}
+		if bus != nil {
+			if mode == "ftp" {
+				bus.Log("cam", levelInfo, fmt.Sprintf("trigger dari Photobooth App (%s) -> /camera-sim (mode=%s)", callerIP, mode))
+			} else {
+				bus.Log("cam", levelInfo, fmt.Sprintf("trigger dari Photobooth App (%s) -> gphoto2 (mode=%s ip=%s)", callerIP, mode, cfg.CameraIP))
+			}
 		}
 		cameraIP := strings.TrimSpace(req.CameraIP)
 		if cameraIP == "" {

@@ -593,6 +593,21 @@ func (m tuiModel) updateDashboard(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if !m.pauseLog {
 			m.logViewport.GotoBottom()
 		}
+	case "m":
+		modes := []string{"ftp", "hybrid", "ptpip"}
+		cur := strings.ToLower(strings.TrimSpace(m.cfg.CameraMode))
+		next := modes[0]
+		for i, md := range modes {
+			if md == cur {
+				next = modes[(i+1)%len(modes)]
+				break
+			}
+		}
+		m.cfg.CameraMode = next
+		setRuntimeCameraMode(next)
+		m.logs = append(m.logs, LogEntry{Time: time.Now(), Tag: "cam", Level: levelInfo, Message: fmt.Sprintf("mode kamera diubah ke %s", next)})
+		m.refreshLogViewport()
+		return m, nil
 	case "u":
 		m.logs = append(m.logs, LogEntry{Time: time.Now(), Tag: "update", Level: levelWarn, Message: "mengunduh versi terbaru dari GitHub Release..."})
 		m.refreshLogViewport()
@@ -1179,7 +1194,7 @@ func (m tuiModel) renderDashboard() string {
 		mainBody = lipgloss.JoinVertical(lipgloss.Left, leftBox, rightBox)
 	}
 
-	footer := styleMuted.Render(" [tab] fokus · [g] gphoto2 tools · [u] update · [p] pause log · [c] clear log · [q] quit")
+	footer := styleMuted.Render(" [tab] fokus · [m] mode · [g] gphoto2 tools · [u] update · [p] pause log · [c] clear log · [q] quit")
 	return lipgloss.JoinVertical(lipgloss.Left, header, mainBody, footer)
 }
 

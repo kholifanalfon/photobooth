@@ -206,6 +206,19 @@ func ensureGphotoDaemon(ip string) error {
 	return cmd.Start()
 }
 
+var runtimeCameraMode string
+
+func setRuntimeCameraMode(mode string) {
+	runtimeCameraMode = strings.ToLower(strings.TrimSpace(mode))
+}
+
+func getRuntimeCameraMode(fallback string) string {
+	if runtimeCameraMode != "" {
+		return runtimeCameraMode
+	}
+	return fallback
+}
+
 func supportsWirelessLivePreview(abilitiesOutput string) bool {
 	lower := strings.ToLower(abilitiesOutput)
 	return strings.Contains(lower, ": preview") || strings.Contains(lower, "capture choices") && strings.Contains(lower, "preview")
