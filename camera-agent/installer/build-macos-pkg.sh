@@ -27,6 +27,18 @@ fi
 
 if [ -f "$SCRIPT_DIR/AppIcon.icns" ]; then
   cp "$SCRIPT_DIR/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
+elif [ -f "$ROOT_DIR/../client/public/icons/icon-512.png" ] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+  ICONSET="$DIST_DIR/AppIcon.iconset"
+  SRC_PNG="$ROOT_DIR/../client/public/icons/icon-512.png"
+  rm -rf "$ICONSET"
+  mkdir -p "$ICONSET"
+  for sz in 16 32 128 256 512; do
+    sips -z "$sz" "$sz" "$SRC_PNG" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+  done
+  cp "$ICONSET/icon_32x32.png" "$ICONSET/icon_16x16@2x.png"
+  cp "$ICONSET/icon_512x512.png" "$ICONSET/icon_256x256@2x.png"
+  iconutil -c icns "$ICONSET" -o "$APP_DIR/Contents/Resources/AppIcon.icns"
+  rm -rf "$ICONSET"
 fi
 
 cat > "$APP_DIR/Contents/Info.plist" <<'EOF'
