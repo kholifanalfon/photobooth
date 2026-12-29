@@ -194,15 +194,8 @@ func ensureGphotoDaemon(ip string) error {
 	if daemonPath == "" {
 		return nil // fallback to direct gphoto2 if daemon binary not present
 	}
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.Command("cmd", "/c", "start", "Photobooth gPhoto2 Daemon", daemonPath, "-ip="+ip)
-	} else if runtime.GOOS == "darwin" {
-		script := fmt.Sprintf(`tell application "Terminal" to do script "'%s' -ip='%s'"`, daemonPath, ip)
-		cmd = exec.Command("osascript", "-e", script)
-	} else {
-		cmd = exec.Command(daemonPath, "-ip="+ip)
-	}
+	cmd := exec.Command(daemonPath, "-ip="+ip)
+	configureDaemonCmd(cmd)
 	return cmd.Start()
 }
 
