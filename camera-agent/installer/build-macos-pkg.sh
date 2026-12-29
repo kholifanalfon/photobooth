@@ -13,9 +13,17 @@ APP_DIR="$DIST_DIR/Photobooth.app"
 rm -rf "$APP_DIR" "$DIST_DIR/Photobooth-${ARCH}.pkg"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
-cp "$DIST_DIR/photobooth-agent-macos-${ARCH}" "$APP_DIR/Contents/MacOS/Photobooth"
+cp "$DIST_DIR/photobooth-agent-macos-${ARCH}" "$APP_DIR/Contents/MacOS/Photobooth-bin"
 cp "$DIST_DIR/photobooth-gphoto-daemon-macos-${ARCH}" "$APP_DIR/Contents/MacOS/photobooth-gphoto-daemon"
-chmod +x "$APP_DIR/Contents/MacOS/Photobooth" "$APP_DIR/Contents/MacOS/photobooth-gphoto-daemon"
+chmod +x "$APP_DIR/Contents/MacOS/Photobooth-bin" "$APP_DIR/Contents/MacOS/photobooth-gphoto-daemon"
+
+cat > "$APP_DIR/Contents/MacOS/Photobooth" <<'LAUNCHER'
+#!/usr/bin/env bash
+DIR="$(cd "$(dirname "$0")" && pwd)"
+osascript -e "tell application \"Terminal\" to do script \"'$DIR/Photobooth-bin'\"" \
+          -e "tell application \"Terminal\" to activate"
+LAUNCHER
+chmod +x "$APP_DIR/Contents/MacOS/Photobooth"
 
 if [ -f "$ROOT_DIR/bin/darwin-${ARCH}/gphoto2" ]; then
   mkdir -p "$APP_DIR/Contents/MacOS/bin"
