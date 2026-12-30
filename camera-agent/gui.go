@@ -3,11 +3,13 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	_ "embed"
 	"fmt"
 	"image/jpeg"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"os"
@@ -230,11 +232,11 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			container.NewCenter(frameTitle),
 		)
 
-		var previewStop chan struct{}
+		var previewCancel context.CancelFunc
 		stopPreview := func() {
-			if previewStop != nil {
-				close(previewStop)
-				previewStop = nil
+			if previewCancel != nil {
+				previewCancel()
+				previewCancel = nil
 			}
 		}
 
@@ -244,8 +246,8 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 				frameTitle.Text = ""
 				frameTitle.Refresh()
 				previewImg.Show()
-				stopCh := make(chan struct{})
-				previewStop = stopCh
+				ctx, cancel := context.WithCancel(context.Background())
+				previewCancel = cancel
 				bus.Log("liveview", levelInfo, "Live preview enabled")
 				go func() {
 					scheme := "http"
@@ -254,33 +256,36 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 					}
 					url := fmt.Sprintf("%s://127.0.0.1:%s/liveview", scheme, cfg.SimPort)
 					hc := &http.Client{
-						Timeout: 2 * time.Second,
+						Timeout: 0,
 						Transport: &http.Transport{
 							TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
 						},
 					}
-					ticker := time.NewTicker(120 * time.Millisecond)
-					defer ticker.Stop()
+					req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+					if err != nil {
+						return
+					}
+					resp, err := hc.Do(req)
+					if err != nil {
+						return
+					}
+					defer resp.Body.Close()
+					mr := multipart.NewReader(resp.Body, "frame")
 					for {
-						select {
-						case <-stopCh:
+						part, err := mr.NextPart()
+						if err != nil {
 							return
-						case <-ticker.C:
-							resp, err := hc.Get(url)
-							if err != nil {
-								continue
-							}
-							img, err := jpeg.Decode(resp.Body)
-							_, _ = io.Copy(io.Discard, resp.Body)
-							resp.Body.Close()
-							if err != nil {
-								continue
-							}
-							fyne.Do(func() {
-								previewImg.Image = img
-								previewImg.Refresh()
-							})
 						}
+						img, err := jpeg.Decode(part)
+						_, _ = io.Copy(io.Discard, part)
+						part.Close()
+						if err != nil {
+							continue
+						}
+						fyne.Do(func() {
+							previewImg.Image = img
+							previewImg.Refresh()
+						})
 					}
 				}()
 			} else {
