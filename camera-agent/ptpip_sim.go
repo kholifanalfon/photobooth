@@ -278,7 +278,16 @@ func handlePTPIPConn(conn net.Conn, connID uint32, onCapture func()) {
 				binary.LittleEndian.PutUint32(chunk[0:4], txID)
 				copy(chunk[4:], data)
 				_ = writePTPIPPacket(conn, ptpipEndData, chunk)
-				_ = writePTPIPPacket(conn, ptpipData, nil)
+			case 0x1004: // GetStorageIDs (return empty array)
+				data := make([]byte, 4) // count = 0
+				start := make([]byte, 12)
+				binary.LittleEndian.PutUint32(start[0:4], txID)
+				binary.LittleEndian.PutUint64(start[4:12], uint64(len(data)))
+				_ = writePTPIPPacket(conn, ptpipStartData, start)
+				chunk := make([]byte, 4+len(data))
+				binary.LittleEndian.PutUint32(chunk[0:4], txID)
+				copy(chunk[4:], data)
+				_ = writePTPIPPacket(conn, ptpipEndData, chunk)
 			case ptpOpInitiateCapture:
 				log.Printf("[ptpip-sim] InitiateCapture received (tx=%d)", txID)
 				if onCapture != nil {
