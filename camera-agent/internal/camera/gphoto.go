@@ -223,8 +223,18 @@ func TryGphotoDaemonCapture(mode, outFile string) bool {
 // ResolveGphotoDaemonPath searches for the photobooth-gphoto-daemon binary.
 func ResolveGphotoDaemonPath() string {
 	names := []string{"photobooth-gphoto-daemon"}
-	if runtime.GOOS == "windows" {
-		names = []string{"photobooth-gphoto-daemon-windows-amd64.exe", "photobooth-gphoto-daemon.exe"}
+	switch runtime.GOOS {
+	case "windows":
+		names = []string{
+			fmt.Sprintf("photobooth-gphoto-daemon-windows-%s.exe", runtime.GOARCH),
+			"photobooth-gphoto-daemon-windows-amd64.exe",
+			"photobooth-gphoto-daemon.exe",
+		}
+	case "darwin":
+		names = []string{
+			fmt.Sprintf("photobooth-gphoto-daemon-macos-%s", runtime.GOARCH),
+			"photobooth-gphoto-daemon",
+		}
 	}
 	dirs := []string{"."}
 	if exe, err := os.Executable(); err == nil {
@@ -264,7 +274,7 @@ func EnsureGphotoDaemon(ip string) error {
 
 	daemonPath := ResolveGphotoDaemonPath()
 	if daemonPath == "" {
-		return nil
+		return fmt.Errorf("binary photobooth-gphoto-daemon tidak ditemukan")
 	}
 	cmd := exec.Command(daemonPath, "-ip="+ip)
 	configureDaemonCmd(cmd)
