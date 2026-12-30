@@ -77,7 +77,7 @@ const cameraSimHTML = `<!doctype html>
     .cam-bottom { position: absolute; bottom: 0; left: 0; right: 0; padding: 18px 20px 28px; display: flex; flex-direction: column; align-items: center; gap: 10px; background: linear-gradient(to top, rgba(0,0,0,.7), transparent); z-index: 2; }
     .shutter-round { width: 74px; height: 74px; border-radius: 999px; border: 4px solid #fff; background: rgba(255,255,255,.92); margin: 0; padding: 0; box-shadow: 0 4px 20px rgba(0,0,0,.45); }
     .shutter-round:active { transform: scale(0.92); }
-    .log-mini { font-size: 11px; color: rgba(255,255,255,.8); font-family: ui-monospace, monospace; max-height: 44px; overflow: hidden; text-align: center; }
+    .log-mini { font-size: 11px; color: rgba(255,255,255,.8); font-family: ui-monospace, monospace; max-height: 120px; overflow-y: auto; text-align: left; width: 100%%; padding: 4px 8px; }
     .cam-modal-backdrop { display: none; position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.72); backdrop-filter: blur(10px); align-items: center; justify-content: center; padding: 20px; }
     .cam-modal-backdrop.open { display: flex; }
     .cam-modal { width: 100%%; max-width: 360px; background: #0c0c0e; border: 1px solid rgba(255,255,255,.16); border-radius: 18px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
