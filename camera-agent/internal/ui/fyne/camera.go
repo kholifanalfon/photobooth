@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image/color"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -59,6 +60,7 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		}, u.win)
 	})
 
+	var refreshDaemon func()
 	var refreshHistory func()
 	addCameraHistory := func(ip string) {
 		ip = strings.TrimSpace(ip)
@@ -124,6 +126,10 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 				testIPBtn.SetText("Uji Koneksi")
 				testIPBtn.Enable()
 			})
+			if daemonErr == nil && refreshDaemon != nil {
+				time.Sleep(350 * time.Millisecond)
+				refreshDaemon()
+			}
 		}()
 	})
 
@@ -154,7 +160,6 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		container.NewHBox(layout.NewSpacer(), saveStatus, saveCamBtn),
 	)
 	daemonStatusText := makeMuted("Memeriksa status daemon...")
-	var refreshDaemon func()
 	stopDaemonBtn := widget.NewButton("Stop Daemon", func() {
 		camera.StopGphotoDaemon()
 		refreshDaemon()
