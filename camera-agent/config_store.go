@@ -7,6 +7,7 @@ import (
 )
 
 type persistedConfig struct {
+	HomeDir     string `json:"homeDir,omitempty"`
 	ServerURL   string `json:"serverUrl,omitempty"`
 	EventID     string `json:"eventId,omitempty"`
 	WatchDir    string `json:"watchDir,omitempty"`
@@ -41,6 +42,9 @@ func loadPersistedConfig(cfg *Config) error {
 	var p persistedConfig
 	if err := json.Unmarshal(data, &p); err != nil {
 		return err
+	}
+	if p.HomeDir != "" {
+		cfg.HomeDir = p.HomeDir
 	}
 	if p.ServerURL != "" {
 		cfg.ServerURL = p.ServerURL
@@ -93,6 +97,7 @@ func savePersistedConfig(cfg *Config) error {
 	enablePrint := cfg.EnablePrint
 	printDryRun := cfg.PrintDryRun
 	p := persistedConfig{
+		HomeDir:     cfg.HomeDir,
 		ServerURL:   cfg.ServerURL,
 		EventID:     cfg.EventID,
 		WatchDir:    cfg.WatchDir,

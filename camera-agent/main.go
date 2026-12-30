@@ -363,6 +363,7 @@ func runInteractiveTUI(cfg *Config) {
 
 type Config struct {
 	ServerURL        string
+	HomeDir          string
 	AgentKey         string
 	EventID          string
 	WatchDir         string

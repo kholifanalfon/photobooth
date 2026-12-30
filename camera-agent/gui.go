@@ -8,6 +8,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -948,6 +949,59 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	setPage(initialPage)
 	root := container.NewBorder(nil, nil, rail, nil, content)
 	w.SetContent(root)
+
+	if strings.TrimSpace(cfg.HomeDir) == "" {
+		defaultHome := "./photobooth-home"
+		if uh, err := os.UserHomeDir(); err == nil && uh != "" {
+			defaultHome = filepath.Join(uh, "Pictures", "Photobooth")
+		}
+		homeEntry := widget.NewEntry()
+		homeEntry.SetText(defaultHome)
+		errLbl := makeMuted("Folder ini digunakan untuk watch folder (tether-inbox) dan sertifikat TLS (cert.pem / key.pem).")
+
+		var modal *dialog.CustomDialog
+		browseHomeBtn := widget.NewButton("Browse...", func() {
+			dialog.NewFolderOpen(func(uri fyne.ListableURI, err error) {
+				if err != nil || uri == nil {
+					return
+				}
+				homeEntry.SetText(uri.Path())
+			}, w).Show()
+		})
+		saveHomeBtn := widget.NewButton("Simpan & Lanjutkan", func() {
+			dir := strings.TrimSpace(homeEntry.Text)
+			if dir == "" {
+				errLbl.Text = "Home dir wajib diisi."
+				errLbl.Refresh()
+				return
+			}
+			watchDir := filepath.Join(dir, "tether-inbox")
+			if err := os.MkdirAll(watchDir, 0o755); err != nil {
+				errLbl.Text = fmt.Sprintf("Gagal membuat folder: %v", err)
+				errLbl.Refresh()
+				return
+			}
+			cfg.HomeDir = dir
+			cfg.WatchDir = watchDir
+			cfg.TLSCert = filepath.Join(dir, "cert.pem")
+			cfg.TLSKey = filepath.Join(dir, "key.pem")
+			saveCfg()
+			bus.Log("config", levelInfo, fmt.Sprintf("Home dir saved: %s", dir))
+			modal.Hide()
+			setPage(initialPage)
+		})
+		saveHomeBtn.Importance = widget.HighImportance
+
+		modalBody := container.NewVBox(
+			errLbl,
+			container.NewBorder(nil, nil, nil, browseHomeBtn, homeEntry),
+			container.NewHBox(layout.NewSpacer(), saveHomeBtn),
+		)
+		modal = dialog.NewCustomWithoutButtons("Pilih Photobooth Home Dir", modalBody, w)
+		modal.Resize(fyne.NewSize(560, 180))
+		modal.Show()
+	}
+
 	w.ShowAndRun()
 	return nil
 }
