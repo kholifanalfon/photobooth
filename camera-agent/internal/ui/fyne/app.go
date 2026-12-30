@@ -66,6 +66,10 @@ type appUI struct {
 	win     fyne.Window
 
 	content       *fyne.Container
+	railBG        *canvas.Rectangle
+	brandText     *canvas.Text
+	ipText        *canvas.Text
+	versionFooter *canvas.Text
 	navBtns       map[Page]*widget.Button
 	statShots     *canvas.Text
 	statUploaded  *canvas.Text
@@ -114,6 +118,9 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 	brand.TextSize = 12
 	brand.TextStyle = fyne.TextStyle{Bold: true}
 	ipText := makeMuted(localIP)
+	u.brandText = brand
+	u.ipText = ipText
+	u.versionFooter = versionFooter
 
 	var brandHeader fyne.CanvasObject = container.NewVBox(brand, ipText)
 	if len(appIconBytes) > 0 {
@@ -149,6 +156,7 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 
 	railBG := canvas.NewRectangle(colorRail)
 	railBG.SetMinSize(fyne.NewSize(196, 0))
+	u.railBG = railBG
 	rail := container.NewStack(railBG, container.NewVBox(railItems...))
 
 	root := container.NewBorder(nil, nil, rail, nil, container.NewPadded(u.content))
@@ -224,7 +232,7 @@ func (u *appUI) setPage(p Page) {
 
 	for page, btn := range u.navBtns {
 		if page == p {
-			btn.Importance = widget.MediumImportance
+			btn.Importance = widget.HighImportance
 		} else {
 			btn.Importance = widget.LowImportance
 		}
@@ -258,6 +266,22 @@ func (u *appUI) setTheme(mode string) {
 	isLight := mode == "light"
 	applyPalette(isLight)
 	u.fyneApp.Settings().SetTheme(&darkroomTheme{light: isLight})
+	if u.railBG != nil {
+		u.railBG.FillColor = colorRail
+		u.railBG.Refresh()
+	}
+	if u.brandText != nil {
+		u.brandText.Color = colorInk
+		u.brandText.Refresh()
+	}
+	if u.ipText != nil {
+		u.ipText.Color = colorStone
+		u.ipText.Refresh()
+	}
+	if u.versionFooter != nil {
+		u.versionFooter.Color = colorStone
+		u.versionFooter.Refresh()
+	}
 	u.saveCfg()
 	u.setPage(u.activePage)
 }
