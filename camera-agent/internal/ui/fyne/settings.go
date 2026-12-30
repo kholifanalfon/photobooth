@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"photobooth-camera-agent/internal/server"
@@ -131,9 +132,8 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 		}, u.win)
 	})
 
-	return container.NewVScroll(container.NewVBox(
-		makeHeading("Settings"),
-		makeHairline(),
+	leftCol := container.NewVBox(
+		makeMuted("Umum & Server"),
 		makeMuted("Home Dir (Folder Kerja Utama)"),
 		container.NewBorder(nil, nil, nil, browseHome, homeEntry),
 		makeMuted("Cloud Server URL"),
@@ -144,15 +144,27 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 		portEntry,
 		makeMuted("Path gphoto2 (opsional)"),
 		container.NewBorder(nil, nil, nil, browseGphoto, gphotoEntry),
+	)
+	rightCol := container.NewVBox(
+		makeMuted("Keamanan TLS"),
 		httpsCheck,
 		makeMuted("TLS Cert Path"),
 		certEntry,
 		makeMuted("TLS Key Path"),
 		keyEntry,
-		container.NewHBox(regenBtn, applyBtn),
+		container.NewHBox(regenBtn, layout.NewSpacer()),
 		makeHairline(),
-		container.NewHBox(updateBtn, relaunchBtn),
+		makeMuted("Pembaruan Aplikasi"),
+		container.NewHBox(updateBtn, relaunchBtn, layout.NewSpacer()),
 		status,
+	)
+
+	header := container.NewVBox(
+		container.NewHBox(makeHeading("Settings"), layout.NewSpacer(), applyBtn),
+		makeHairline(),
+	)
+	return container.NewBorder(header, nil, nil, nil, container.NewVScroll(
+		container.NewGridWithColumns(2, leftCol, rightCol),
 	))
 }
 
