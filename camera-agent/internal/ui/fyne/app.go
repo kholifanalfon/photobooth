@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -151,7 +152,27 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 	rail := container.NewStack(railBG, container.NewVBox(railItems...))
 
 	root := container.NewBorder(nil, nil, rail, nil, container.NewPadded(u.content))
-	w.SetContent(root)
+
+	splashTitle := canvas.NewText("PHOTOBOOTH AGENT", colorInk)
+	splashTitle.TextSize = 18
+	splashTitle.TextStyle = fyne.TextStyle{Bold: true}
+	splashTitle.Alignment = fyne.TextAlignCenter
+	splashSub := makeMuted(fmt.Sprintf("Memuat konfigurasi...  ·  %s", strings.TrimPrefix(updater.ReleaseTag, "photobooth-agent-")))
+	splashSub.Alignment = fyne.TextAlignCenter
+	progress := widget.NewProgressBarInfinite()
+	splashItems := []fyne.CanvasObject{}
+	if len(appIconBytes) > 0 {
+		splashLogo := canvas.NewImageFromResource(fyne.NewStaticResource("splash-icon.png", appIconBytes))
+		splashLogo.FillMode = canvas.ImageFillContain
+		splashLogo.SetMinSize(fyne.NewSize(64, 64))
+		splashItems = append(splashItems, container.NewCenter(splashLogo))
+	}
+	splashItems = append(splashItems, splashTitle, splashSub, container.NewGridWrap(fyne.NewSize(260, 10), progress))
+	splash := container.NewStack(
+		canvas.NewRectangle(colorCanvas),
+		container.NewCenter(container.NewVBox(splashItems...)),
+	)
+	w.SetContent(splash)
 
 	w.SetOnClosed(func() {
 		u.cancelActivePage()
@@ -163,14 +184,21 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 		})
 	}
 
-	u.setPage(initialPage)
-	if strings.TrimSpace(u.cfg.HomeDir) == "" {
-		scrim := canvas.NewRectangle(color.NRGBA{R: 0x00, G: 0x00, B: 0x00, A: 0xB8})
-		w.SetContent(container.NewStack(root, scrim))
-		u.showHomeDirModal(func() {
+	go func() {
+		time.Sleep(650 * time.Millisecond)
+		fyne.Do(func() {
+			u.setPage(initialPage)
+			if strings.TrimSpace(u.cfg.HomeDir) == "" {
+				scrim := canvas.NewRectangle(color.NRGBA{R: 0x00, G: 0x00, B: 0x00, A: 0xB8})
+				w.SetContent(container.NewStack(root, scrim))
+				u.showHomeDirModal(func() {
+					w.SetContent(root)
+				})
+				return
+			}
 			w.SetContent(root)
 		})
-	}
+	}()
 
 	w.ShowAndRun()
 	return nil
