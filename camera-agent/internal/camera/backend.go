@@ -79,7 +79,13 @@ func (g *gphotoBackend) Trigger(ctx context.Context, req TriggerRequest) (bool, 
 	bus := g.bus
 
 	go func() {
+		if bus != nil {
+			bus.Log("gphoto", events.LevelInfo, fmt.Sprintf("dispatching %s trigger (shot=%s ip=%s)", mode, shotID, cameraIP))
+		}
 		if TryGphotoDaemonCapture(mode, outFile) {
+			if bus != nil {
+				bus.Log("gphoto", events.LevelInfo, fmt.Sprintf("capture dispatched via gphoto-daemon (%s -> %s)", mode, filepath.Base(outFile)))
+			}
 			return
 		}
 		args := []string{"--port=ptpip:" + cameraIP}
@@ -105,6 +111,10 @@ func (g *gphotoBackend) Trigger(ctx context.Context, req TriggerRequest) (bool, 
 			if onError != nil {
 				onError(shotID, msg)
 			}
+			return
+		}
+		if bus != nil {
+			bus.Log("gphoto", events.LevelInfo, fmt.Sprintf("capture complete (%s -> %s)", mode, filepath.Base(outFile)))
 		}
 	}()
 
