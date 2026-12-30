@@ -34,7 +34,7 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 	})
 	httpsCheck.SetChecked(u.cfg.UseHTTPS)
 
-	status := makeMuted(fmt.Sprintf("Versi rilis: %s", updater.ReleaseTag))
+	status := makeMuted(fmt.Sprintf("Versi rilis: %s", strings.TrimPrefix(updater.ReleaseTag, "photobooth-agent-")))
 
 	regenBtn := widget.NewButton("Regenerate Cert", func() {
 		if err := server.EnsureSelfSignedCert(strings.TrimSpace(certEntry.Text), strings.TrimSpace(keyEntry.Text), u.localIP); err != nil {

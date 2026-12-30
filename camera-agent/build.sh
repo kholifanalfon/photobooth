@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+echo "Running tests and vet..."
+go test -race ./...
+go vet ./...
+
 mkdir -p dist
 rm -f dist/camera-agent-*
 HOST_OS="$(go env GOOS)"

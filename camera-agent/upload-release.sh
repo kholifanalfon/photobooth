@@ -10,6 +10,9 @@ if ! command -v gh >/dev/null 2>&1; then
   exit 1
 fi
 
+echo "==> Menjalankan go test -race & go vet..."
+(cd "$SCRIPT_DIR" && go test -race ./... && go vet ./...)
+
 if ! gh release view "$TAG" >/dev/null 2>&1; then
   echo "==> Release $TAG belum ada, membuat tag & release baru dengan auto-changelog..."
   gh release create "$TAG" --title "$TAG" --generate-notes
