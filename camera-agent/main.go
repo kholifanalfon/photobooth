@@ -1497,12 +1497,6 @@ func main() {
 	hub := newSSEHub()
 	startPTPIPSimServer(":15740", func() {
 		shotID := fmt.Sprintf("sim-%d", time.Now().UnixMilli())
-		hub.broadcast("shutter-triggered", map[string]any{
-			"shotId":    shotID,
-			"eventId":   cfg.EventID,
-			"mode":      "ptpip-sim",
-			"timestamp": time.Now().UnixMilli(),
-		})
 		hub.broadcast("remote-shutter", map[string]any{
 			"shotId":    shotID,
 			"mode":      "ptpip-sim",
