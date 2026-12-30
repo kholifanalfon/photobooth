@@ -4,6 +4,9 @@ package fyneui
 
 import (
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -16,6 +19,8 @@ import (
 )
 
 func (u *appUI) buildSettingsPage() fyne.CanvasObject {
+	homeEntry := widget.NewEntry()
+	homeEntry.SetText(u.cfg.HomeDir)
 	serverEntry := widget.NewEntry()
 	serverEntry.SetText(u.cfg.ServerURL)
 	eventEntry := widget.NewEntry()
@@ -47,12 +52,28 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 	})
 
 	applyBtn := widget.NewButton("Apply & Restart", func() {
+		oldHome := strings.TrimSpace(u.cfg.HomeDir)
+		newHome := strings.TrimSpace(homeEntry.Text)
+		if newHome != "" && newHome != oldHome {
+			oldCert := u.cfg.TLSCert
+			oldKey := u.cfg.TLSKey
+			u.cfg.HomeDir = newHome
+			u.cfg.WatchDir = filepath.Join(newHome, "tether-inbox")
+			u.cfg.TLSCert = filepath.Join(newHome, "cert.pem")
+			u.cfg.TLSKey = filepath.Join(newHome, "key.pem")
+			_ = os.MkdirAll(u.cfg.WatchDir, 0o755)
+			_ = copyFileIfExists(oldCert, u.cfg.TLSCert)
+			_ = copyFileIfExists(oldKey, u.cfg.TLSKey)
+			certEntry.SetText(u.cfg.TLSCert)
+			keyEntry.SetText(u.cfg.TLSKey)
+		} else {
+			u.cfg.TLSCert = strings.TrimSpace(certEntry.Text)
+			u.cfg.TLSKey = strings.TrimSpace(keyEntry.Text)
+		}
 		u.cfg.ServerURL = strings.TrimRight(strings.TrimSpace(serverEntry.Text), "/")
 		u.cfg.EventID = strings.TrimSpace(eventEntry.Text)
 		u.cfg.SimPort = strings.TrimSpace(portEntry.Text)
 		u.cfg.Gphoto2Path = strings.TrimSpace(gphotoEntry.Text)
-		u.cfg.TLSCert = strings.TrimSpace(certEntry.Text)
-		u.cfg.TLSKey = strings.TrimSpace(keyEntry.Text)
 		u.saveCfg()
 		if u.cb.OnApplyRestart != nil {
 			u.cb.OnApplyRestart(*u.cfg)
@@ -93,6 +114,14 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 		}()
 	})
 
+	browseHome := widget.NewButton("Browse...", func() {
+		dialog.ShowFolderOpen(func(uri fyne.ListableURI, err error) {
+			if err == nil && uri != nil {
+				homeEntry.SetText(uri.Path())
+			}
+		}, u.win)
+	})
+
 	browseGphoto := widget.NewButton("Browse...", func() {
 		dialog.ShowFileOpen(func(r fyne.URIReadCloser, err error) {
 			if err == nil && r != nil {
@@ -105,6 +134,8 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 	return container.NewVScroll(container.NewVBox(
 		makeHeading("Settings"),
 		makeHairline(),
+		makeMuted("Home Dir (Folder Kerja Utama)"),
+		container.NewBorder(nil, nil, nil, browseHome, homeEntry),
 		makeMuted("Cloud Server URL"),
 		serverEntry,
 		makeMuted("Event ID"),
@@ -123,4 +154,27 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 		container.NewHBox(updateBtn, relaunchBtn),
 		status,
 	))
+}
+
+func copyFileIfExists(src, dst string) error {
+	if src == "" || dst == "" || src == dst {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	return out.Close()
 }
