@@ -387,7 +387,14 @@ const cameraSimHTML = `<!doctype html>
         const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
         if (track && typeof ImageCapture !== 'undefined') {
           const ic = new ImageCapture(track);
-          const blob = await ic.takePhoto();
+          let photoOpts = {};
+          try {
+            const caps = await ic.getPhotoCapabilities();
+            if (caps && caps.imageWidth && caps.imageHeight) {
+              photoOpts = { imageWidth: caps.imageWidth.max, imageHeight: caps.imageHeight.max };
+            }
+          } catch (_) {}
+          const blob = await ic.takePhoto(photoOpts);
           dataUrl = await new Promise((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result);
