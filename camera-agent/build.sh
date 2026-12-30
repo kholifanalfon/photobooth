@@ -108,7 +108,8 @@ fi
 
 if [ "$TARGET_OS" = "all" ] || [ "$TARGET_OS" = "linux" ]; then
   build_agent linux amd64 dist/photobooth-agent-linux-amd64
-  chmod +x dist/photobooth-agent-linux-amd64
+  GOOS=linux GOARCH=amd64 go build -o dist/photobooth-gphoto-daemon-linux-amd64 ./gphoto-daemon
+  chmod +x dist/photobooth-agent-linux-amd64 dist/photobooth-gphoto-daemon-linux-amd64
 fi
 
 if [ "$WITH_INSTALLER" -eq 1 ]; then

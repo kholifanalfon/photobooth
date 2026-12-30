@@ -238,6 +238,11 @@ func ResolveGphotoDaemonPath() string {
 			fmt.Sprintf("photobooth-gphoto-daemon-macos-%s", runtime.GOARCH),
 			"photobooth-gphoto-daemon",
 		}
+	case "linux":
+		names = []string{
+			fmt.Sprintf("photobooth-gphoto-daemon-linux-%s", runtime.GOARCH),
+			"photobooth-gphoto-daemon",
+		}
 	}
 	dirs := []string{"."}
 	if exe, err := os.Executable(); err == nil {
