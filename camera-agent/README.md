@@ -18,6 +18,11 @@ go build -o photobooth-gphoto-daemon ./gphoto-daemon
 
 # Build all release binaries into dist/ (Windows, macOS arm64/amd64, Linux + gphoto-daemon)
 ./build.sh
+
+# Or target a specific OS (all | windows | macos | linux)
+./build.sh --os linux
+./build.sh --os macos
+./build.sh --os windows
 ```
 
 ## Packaging / Installers
@@ -35,14 +40,17 @@ Requires the GitHub CLI (`gh`) authenticated with the repository:
 ```bash
 cd camera-agent
 
-# Default tag: photobooth-agent-v1.0.0
+# Default tag: photobooth-agent-v1.0.0 (--os all)
 ./upload-release.sh
 
-# Or specify a custom tag
+# Specify a custom tag (auto-creates tag & release notes if missing)
 ./upload-release.sh photobooth-agent-v1.0.1
+
+# Update assets for a specific OS only (keeps other OS assets intact)
+./upload-release.sh --tag photobooth-agent-v1.0.1 --os linux
 ```
 
-Removes existing assets on the release tag and uploads all available binaries and installers from `dist/`.
+Runs `go test -race ./... && go vet ./...` before uploading. When `--os all`, removes old assets first; when targeting a single OS, replaces only that OS's assets with `--clobber`.
 
 ## Run
 
