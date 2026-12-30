@@ -1,0 +1,278 @@
+//go:build gui
+
+package fyneui
+
+import (
+	"context"
+	_ "embed"
+	"fmt"
+	"strings"
+	"sync"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/app"
+	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/widget"
+
+	"photobooth-camera-agent/internal/camera"
+	"photobooth-camera-agent/internal/config"
+	"photobooth-camera-agent/internal/events"
+)
+
+//go:embed icon.png
+var appIconBytes []byte
+
+// DefaultEnabled indicates whether the Fyne GUI is compiled into this binary.
+const DefaultEnabled = true
+
+// Page identifies a top-level navigation page in the GUI.
+type Page int
+
+const (
+	PageDashboard Page = iota
+	PageCamera
+	PagePrinter
+	PageLogs
+	PageSettings
+)
+
+// Callbacks wires GUI actions back into the runtime orchestrator.
+type Callbacks struct {
+	OnApplyRestart     func(config.Config)
+	OnRelaunch         func() error
+	OnSimTest          func()
+	OnWatchDirChange   func(string)
+	OnCameraModeChange func(string)
+	GetSimProfile      func() camera.SimProfile
+	OnSetSimProfile    func(id string) (camera.SimProfile, bool)
+	OnHomeDirSaved     func(config.Config)
+}
+
+type appUI struct {
+	cfg     *config.Config
+	store   config.Store
+	localIP string
+	bus     *events.Bus
+	cb      Callbacks
+
+	fyneApp fyne.App
+	win     fyne.Window
+
+	content       *fyne.Container
+	navBtns       map[Page]*widget.Button
+	statsSummary  *canvas.Text
+	activityBox   *fyne.Container
+	logsBox       *fyne.Container
+	logsPlainText *widget.Entry
+
+	pageMu     sync.Mutex
+	pageCancel context.CancelFunc
+	activePage Page
+}
+
+// Run starts the Fyne desktop application shell and blocks until closed.
+func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus, cb Callbacks, initialPage Page) error {
+	a := app.NewWithID("id.photobooth.camera-agent")
+	a.Settings().SetTheme(&darkroomTheme{})
+	if len(appIconBytes) > 0 {
+		a.SetIcon(fyne.NewStaticResource("icon.png", appIconBytes))
+	}
+
+	w := a.NewWindow("Photobooth Camera Agent")
+	w.Resize(fyne.NewSize(1040, 680))
+
+	u := &appUI{
+		cfg:     cfg,
+		store:   store,
+		localIP: localIP,
+		bus:     bus,
+		cb:      cb,
+		fyneApp: a,
+		win:     w,
+		navBtns: make(map[Page]*widget.Button),
+	}
+
+	u.content = container.NewStack()
+	u.statsSummary = makeMuted("0 shot · 0 up · 0 err · 0 cetak")
+
+	brand := canvas.NewText("PHOTOBOOTH AGENT", colorInk)
+	brand.TextSize = 12
+	brand.TextStyle = fyne.TextStyle{Bold: true}
+	ipText := makeMuted(localIP)
+
+	navDef := []struct {
+		page  Page
+		label string
+	}{
+		{PageDashboard, "Dashboard"},
+		{PageCamera, "Kamera"},
+		{PagePrinter, "Printer"},
+		{PageLogs, "Logs"},
+		{PageSettings, "Settings"},
+	}
+
+	railItems := []fyne.CanvasObject{
+		container.NewPadded(container.NewVBox(brand, ipText)),
+		makeHairline(),
+	}
+	for _, item := range navDef {
+		p := item.page
+		btn := widget.NewButton(item.label, func() { u.setPage(p) })
+		btn.Alignment = widget.ButtonAlignLeading
+		u.navBtns[p] = btn
+		railItems = append(railItems, btn)
+	}
+	railItems = append(railItems, layout.NewSpacer(), makeHairline(), container.NewPadded(u.statsSummary))
+
+	railBG := canvas.NewRectangle(colorRail)
+	rail := container.NewStack(railBG, container.NewVBox(railItems...))
+	railWrap := container.NewGridWrap(fyne.NewSize(196, 680), rail)
+
+	root := container.NewBorder(nil, nil, railWrap, nil, container.NewPadded(u.content))
+	w.SetContent(root)
+
+	w.SetOnClosed(func() {
+		u.cancelActivePage()
+	})
+
+	if u.bus != nil {
+		u.bus.SetSender(func(events.Event) {
+			fyne.Do(u.refreshData)
+		})
+	}
+
+	u.setPage(initialPage)
+	if strings.TrimSpace(u.cfg.HomeDir) == "" {
+		u.showHomeDirModal()
+	}
+
+	w.ShowAndRun()
+	return nil
+}
+
+func (u *appUI) cancelActivePage() {
+	u.pageMu.Lock()
+	cancel := u.pageCancel
+	u.pageCancel = nil
+	u.pageMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (u *appUI) setPage(p Page) {
+	u.cancelActivePage()
+	pageCtx, cancel := context.WithCancel(context.Background())
+	u.pageMu.Lock()
+	u.pageCancel = cancel
+	u.activePage = p
+	u.pageMu.Unlock()
+
+	for page, btn := range u.navBtns {
+		if page == p {
+			btn.Importance = widget.HighImportance
+		} else {
+			btn.Importance = widget.LowImportance
+		}
+		btn.Refresh()
+	}
+
+	var view fyne.CanvasObject
+	switch p {
+	case PageCamera:
+		view = u.buildCameraPage()
+	case PagePrinter:
+		view = u.buildPrinterPage()
+	case PageLogs:
+		view = u.buildLogsPage()
+	case PageSettings:
+		view = u.buildSettingsPage()
+	default:
+		view = u.buildDashboardPage(pageCtx)
+	}
+	u.content.Objects = []fyne.CanvasObject{view}
+	u.content.Refresh()
+	u.refreshData()
+}
+
+func (u *appUI) saveCfg() {
+	if u.store == nil {
+		return
+	}
+	if err := u.store.Save(config.ToPersisted(*u.cfg)); err != nil && u.bus != nil {
+		u.bus.Log("cfg", events.LevelWarn, fmt.Sprintf("gagal menyimpan config.json: %v", err))
+	}
+}
+
+func (u *appUI) refreshData() {
+	if u.bus == nil {
+		return
+	}
+	logs, stats := u.bus.Snapshot()
+	if u.statsSummary != nil {
+		u.statsSummary.Text = fmt.Sprintf("%d shot · %d up · %d err · %d cetak", stats.Shots, stats.Uploaded, stats.Failed, stats.Printed)
+		u.statsSummary.Refresh()
+	}
+
+	if u.activityBox != nil {
+		start := len(logs) - 8
+		if start < 0 {
+			start = 0
+		}
+		rows := make([]fyne.CanvasObject, 0, len(logs)-start)
+		for i := len(logs) - 1; i >= start; i-- {
+			rows = append(rows, makeLogRow(logs[i]))
+		}
+		u.activityBox.Objects = rows
+		u.activityBox.Refresh()
+	}
+
+	if u.logsBox != nil {
+		rows := make([]fyne.CanvasObject, 0, len(logs))
+		lines := make([]string, 0, len(logs))
+		for _, entry := range logs {
+			rows = append(rows, makeLogRow(entry))
+			lines = append(lines, formatLogEntry(entry))
+		}
+		u.logsBox.Objects = rows
+		u.logsBox.Refresh()
+		if u.logsPlainText != nil {
+			setSelectableText(u.logsPlainText, strings.Join(lines, "\n"))
+		}
+	}
+}
+
+func (u *appUI) showHomeDirModal() {
+	entry := widget.NewEntry()
+	entry.SetPlaceHolder("/home/user/Photobooth")
+	browseBtn := widget.NewButton("Pilih Folder...", func() {
+		dialog.ShowFolderOpen(func(uri fyne.ListableURI, err error) {
+			if err == nil && uri != nil {
+				entry.SetText(uri.Path())
+			}
+		}, u.win)
+	})
+	content := container.NewVBox(
+		makeMuted("Pilih folder kerja utama untuk inbox foto, sertifikat TLS, dan simulasi cetak."),
+		container.NewBorder(nil, nil, nil, browseBtn, entry),
+	)
+	d := dialog.NewCustomConfirm("Setup Home Dir", "Simpan", "Nanti", content, func(ok bool) {
+		if !ok {
+			return
+		}
+		dir := strings.TrimSpace(entry.Text)
+		if dir == "" {
+			return
+		}
+		u.cfg.HomeDir = dir
+		u.saveCfg()
+		if u.cb.OnHomeDirSaved != nil {
+			u.cb.OnHomeDirSaved(*u.cfg)
+		}
+		u.setPage(u.activePage)
+	}, u.win)
+	d.Show()
+}
