@@ -363,6 +363,8 @@ func runInteractiveTUI(cfg *Config) {
 
 type Config struct {
 	ServerURL        string
+	HomeDir          string
+	Gphoto2Path      string
 	AgentKey         string
 	EventID          string
 	WatchDir         string
@@ -426,6 +428,7 @@ func (h *sseHub) broadcast(eventName string, payload any) {
 	}
 	msg := fmt.Sprintf("event: %s\ndata: %s\n\n", eventName, string(raw))
 	h.mu.Lock()
+	count := len(h.clients)
 	for ch := range h.clients {
 		select {
 		case ch <- msg:
@@ -433,6 +436,9 @@ func (h *sseHub) broadcast(eventName string, payload any) {
 		}
 	}
 	h.mu.Unlock()
+	if eventName != "ping" {
+		log.Printf("[sse] broadcast %s -> %d client(s)", eventName, count)
+	}
 }
 
 func envOrDefault(key, fallback string) string {
@@ -874,7 +880,12 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		flusher.Flush()
 
 		ch := hub.add()
-		defer hub.remove(ch)
+		clientIP := detectClientIP(r)
+		bus.Log("sse", levelInfo, fmt.Sprintf("client connected (%s)", clientIP))
+		defer func() {
+			hub.remove(ch)
+			bus.Log("sse", levelInfo, fmt.Sprintf("client disconnected (%s)", clientIP))
+		}()
 
 		ticker := time.NewTicker(20 * time.Second)
 		defer ticker.Stop()
@@ -1086,6 +1097,7 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 	})
 
 	var lastSimShotID string
+	var lastRemoteTriggerAt time.Time
 	var lastSimMu sync.Mutex
 	var lastTriggerAt time.Time
 	var triggerMu sync.Mutex
@@ -1152,6 +1164,7 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		shotID := fmt.Sprintf("shot-%d", time.Now().UnixMilli())
 		lastSimMu.Lock()
 		lastSimShotID = shotID
+		lastRemoteTriggerAt = time.Now()
 		lastSimMu.Unlock()
 
 		// 1. Instant SSE shutter-triggered to iPad
@@ -1173,7 +1186,10 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		// 2. If PTP/IP or Hybrid mode, fire gphoto2 asynchronously
 		dispatched := false
 		if (mode == "ptpip" || mode == "hybrid") && cameraIP != "" {
-			gphotoPath, _ := resolveGphoto2Path()
+			gphotoPath := strings.TrimSpace(cfg.Gphoto2Path)
+			if gphotoPath == "" {
+				gphotoPath, _ = resolveGphoto2Path()
+			}
 			if gphotoPath == "" {
 				log.Printf("[camera] gphoto2 not found for %s trigger (ip=%s)", mode, cameraIP)
 				hub.broadcast("camera-error", map[string]any{
@@ -1225,13 +1241,16 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		shotID := fmt.Sprintf("sim-%d", time.Now().UnixMilli())
 		lastSimMu.Lock()
 		lastSimShotID = shotID
+		skipShutterBroadcast := time.Since(lastRemoteTriggerAt) < 10*time.Second
 		lastSimMu.Unlock()
-		// Instant local LAN broadcast (~5 ms)
-		hub.broadcast("shutter-triggered", map[string]any{
-			"shotId":    shotID,
-			"eventId":   cfg.EventID,
-			"timestamp": time.Now().UnixMilli(),
-		})
+		// Instant local LAN broadcast (~5 ms), skip if /trigger-camera just broadcast shutter-triggered
+		if !skipShutterBroadcast {
+			hub.broadcast("shutter-triggered", map[string]any{
+				"shotId":    shotID,
+				"eventId":   cfg.EventID,
+				"timestamp": time.Now().UnixMilli(),
+			})
+		}
 		if cfg.ServerURL != "" {
 			go func(id string) {
 				_ = postJSON(client, cfg.ServerURL+"/api/camera/trigger", cfg.AgentKey, triggerPayload{
@@ -1286,6 +1305,9 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		if idx := strings.Index(body.ImageData, ";base64,"); idx != -1 {
 			if rawBytes, decErr := base64.StdEncoding.DecodeString(body.ImageData[idx+8:]); decErr == nil {
 				if writeErr := os.WriteFile(filepath.Join(cfg.WatchDir, safeName), rawBytes, 0o644); writeErr == nil {
+					mu.Lock()
+					seen[safeName] = true
+					mu.Unlock()
 					hub.broadcast("photo-ready", map[string]any{
 						"shotId":    shotID,
 						"eventId":   cfg.EventID,
@@ -1405,6 +1427,8 @@ func main() {
 	printTLSInsecure := flag.Bool("print-tls-insecure", false, "Skip TLS verification for local IP WSS")
 	printDryRun := flag.Bool("print-dry-run", false, "Simulate silent printing without sending to printer")
 	noPrompt := flag.Bool("no-prompt", false, "Skip interactive TUI setup wizard")
+	useGUI := flag.Bool("gui", guiDefaultEnabled, "Launch Fyne darkroom desktop GUI (default true on -tags gui builds)")
+	guiStartPage := flag.String("gui-page", "dashboard", "Initial GUI page: dashboard, camera, printer, logs, settings")
 	doUpdate := flag.Bool("update", false, "Download and install the latest photobooth-agent binary from GitHub Release")
 	pollMs := flag.Int("poll-ms", 250, "Folder poll interval in milliseconds")
 	flag.Parse()
@@ -1478,20 +1502,18 @@ func main() {
 	hub := newSSEHub()
 	startPTPIPSimServer(":15740", func() {
 		shotID := fmt.Sprintf("sim-%d", time.Now().UnixMilli())
-		hub.broadcast("shutter-triggered", map[string]any{
+		hub.broadcast("remote-shutter", map[string]any{
 			"shotId":    shotID,
-			"eventId":   cfg.EventID,
 			"mode":      "ptpip-sim",
 			"timestamp": time.Now().UnixMilli(),
 		})
 	})
 	client := &http.Client{Timeout: 30 * time.Second}
 	bus := newEventBus()
+	seen := make(map[string]bool)
+	var mu sync.Mutex
 
 	runWatcher := func(activeCfg Config, startServers bool) {
-		seen := make(map[string]bool)
-		var mu sync.Mutex
-
 		if startServers {
 			go startMinimalFTPServer(activeCfg, localIP)
 			go startSimulatorServer(activeCfg, localIP, hub, seen, &mu, client, bus)
@@ -1509,13 +1531,33 @@ func main() {
 			}
 		}
 
+		lastWatchDir := activeCfg.WatchDir
+		lastDirErr := ""
 		for {
-			entries, err := os.ReadDir(activeCfg.WatchDir)
+			currentDir := strings.TrimSpace(cfg.WatchDir)
+			if currentDir == "" {
+				currentDir = activeCfg.WatchDir
+			}
+			if currentDir != lastWatchDir {
+				log.Printf("[camera-agent] watch folder changed: %s", currentDir)
+				lastWatchDir = currentDir
+				lastDirErr = ""
+			}
+			entries, err := os.ReadDir(currentDir)
 			if err != nil {
-				log.Printf("[camera-agent] read dir error: %v", err)
+				errMsg := err.Error()
+				if errMsg != lastDirErr {
+					log.Printf("[camera-agent] read dir error: %v (waiting for valid watch folder)", err)
+					lastDirErr = errMsg
+				}
 				time.Sleep(activeCfg.PollInterval)
 				continue
 			}
+			if lastDirErr != "" {
+				log.Printf("[camera-agent] watch folder ready: %s", currentDir)
+				lastDirErr = ""
+			}
+			activeCfg.WatchDir = currentDir
 
 			for _, e := range entries {
 				name := e.Name()
@@ -1592,6 +1634,57 @@ func main() {
 
 			time.Sleep(activeCfg.PollInterval)
 		}
+	}
+
+	if *useGUI {
+		prevLogOut := log.Writer()
+		log.SetOutput(LogWriter{bus: bus})
+		log.SetFlags(0)
+		defer log.SetOutput(prevLogOut)
+
+		if err := loadPersistedConfig(&cfg); err == nil {
+			bus.Log("config", levelInfo, "Loaded saved configuration")
+		}
+
+		var startOnce sync.Once
+		go startSimulatorServer(cfg, localIP, hub, seen, &mu, client, bus)
+
+		onStart := func(selected *Config) {
+			cfgCopy := *selected
+			startOnce.Do(func() {
+				go func() {
+					bus.Log("agent", levelInfo, fmt.Sprintf("started (mode=%s, https=%v, print=%v)", cfgCopy.CameraMode, cfgCopy.UseHTTPS, cfgCopy.EnablePrint))
+					go startMinimalFTPServer(cfgCopy, localIP)
+					if cfgCopy.EnablePrint && cfgCopy.PrintWSURL != "" && cfgCopy.PrintToken != "" {
+						go runPrintAgent(&cfgCopy)
+					}
+					runWatcher(cfgCopy, false)
+				}()
+			})
+		}
+
+		initialPage := pageDashboard
+		switch strings.ToLower(*guiStartPage) {
+		case "camera":
+			initialPage = pageCamera
+		case "printer":
+			initialPage = pagePrinter
+		case "logs":
+			initialPage = pageLogs
+		case "settings":
+			initialPage = pageSettings
+		}
+
+		if err := runGUIAtPage(&cfg, localIP, bus, onStart, func() {
+			hub.broadcast("remote-shutter", map[string]any{
+				"timestamp": time.Now().UnixMilli(),
+				"mode":      "sim-test",
+			})
+		}, initialPage); err != nil {
+			log.SetOutput(prevLogOut)
+			log.Fatalf("[photobooth-agent] GUI error: %v", err)
+		}
+		return
 	}
 
 	if isTTY {

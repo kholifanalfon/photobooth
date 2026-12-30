@@ -98,7 +98,7 @@ func handleLiveView(cfg Config, bus *EventBus) http.HandlerFunc {
 
 		// Use camera simulator MJPEG stream if explicitly requested, mode is ftp, or no PTP/IP camera configured
 		curMode := getRuntimeCameraMode(cfg.CameraMode)
-		if source == "sim" || curMode == "ftp" || ip == "" {
+		if source == "sim" || curMode == "ftp" || ip == "" || ip == "127.0.0.1" || ip == "localhost" {
 			profile := getActiveSimProfile()
 			fps := profile.PreviewFPS
 			if fps <= 0 {
@@ -140,7 +140,10 @@ func handleLiveView(cfg Config, bus *EventBus) http.HandlerFunc {
 		}
 
 		// Real camera live preview via Wi-Fi PTP/IP (gphoto2 --capture-movie --stdout)
-		gphotoPath, _ := resolveGphoto2Path()
+		gphotoPath := strings.TrimSpace(cfg.Gphoto2Path)
+		if gphotoPath == "" {
+			gphotoPath, _ = resolveGphoto2Path()
+		}
 		if gphotoPath == "" {
 			http.Error(w, "gphoto2 not found", http.StatusServiceUnavailable)
 			return

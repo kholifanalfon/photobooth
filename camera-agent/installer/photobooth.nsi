@@ -1,10 +1,10 @@
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
 
-Name "Photobooth"
+Name "Photobooth Agent"
 OutFile "..\dist\Photobooth-Setup.exe"
-InstallDir "$PROGRAMFILES64\Photobooth"
-InstallDirRegKey HKLM "Software\Photobooth" "InstallDir"
+InstallDir "$PROGRAMFILES64\Photobooth Agent"
+InstallDirRegKey HKLM "Software\Photobooth Agent" "InstallDir"
 RequestExecutionLevel admin
 
 Var FtpDir
@@ -76,9 +76,9 @@ Function FtpDirPageLeave
   ${NSD_GetState} $DesktopCheckbox $CreateDesktopShortcut
 FunctionEnd
 
-Section "Photobooth" SecMain
+Section "Photobooth Agent" SecMain
   SetOutPath "$INSTDIR"
-  File "/oname=Photobooth.exe" "..\dist\photobooth-agent-windows-amd64.exe"
+  File "/oname=Photobooth Agent.exe" "..\dist\photobooth-agent-windows-amd64.exe"
   File "..\dist\photobooth-gphoto-daemon-windows-amd64.exe"
   File "icon.ico"
 
@@ -90,29 +90,29 @@ Section "Photobooth" SecMain
   FileWrite $0 "WATCH_DIR=$FtpDir$\r$\n"
   FileClose $0
 
-  WriteRegStr HKLM "Software\Photobooth" "InstallDir" "$INSTDIR"
-  WriteRegStr HKLM "Software\Photobooth" "FtpDir" "$FtpDir"
+  WriteRegStr HKLM "Software\Photobooth Agent" "InstallDir" "$INSTDIR"
+  WriteRegStr HKLM "Software\Photobooth Agent" "FtpDir" "$FtpDir"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
-  CreateDirectory "$SMPROGRAMS\Photobooth"
-  CreateShortcut "$SMPROGRAMS\Photobooth\Photobooth.lnk" "$INSTDIR\Photobooth.exe" "" "$INSTDIR\icon.ico"
-  CreateShortcut "$SMPROGRAMS\Photobooth\Uninstall Photobooth.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\icon.ico"
+  CreateDirectory "$SMPROGRAMS\Photobooth Agent"
+  CreateShortcut "$SMPROGRAMS\Photobooth Agent\Photobooth Agent.lnk" "$INSTDIR\Photobooth Agent.exe" "" "$INSTDIR\icon.ico"
+  CreateShortcut "$SMPROGRAMS\Photobooth Agent\Uninstall Photobooth Agent.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\icon.ico"
   ${If} $CreateDesktopShortcut == ${BST_CHECKED}
-    CreateShortcut "$DESKTOP\Photobooth.lnk" "$INSTDIR\Photobooth.exe" "" "$INSTDIR\icon.ico"
+    CreateShortcut "$DESKTOP\Photobooth Agent.lnk" "$INSTDIR\Photobooth Agent.exe" "" "$INSTDIR\icon.ico"
   ${EndIf}
 SectionEnd
 
 Section "Uninstall"
-  Delete "$DESKTOP\Photobooth.lnk"
-  Delete "$SMPROGRAMS\Photobooth\Photobooth.lnk"
-  Delete "$SMPROGRAMS\Photobooth\Uninstall Photobooth.lnk"
-  RMDir "$SMPROGRAMS\Photobooth"
+  Delete "$DESKTOP\Photobooth Agent.lnk"
+  Delete "$SMPROGRAMS\Photobooth Agent\Photobooth Agent.lnk"
+  Delete "$SMPROGRAMS\Photobooth Agent\Uninstall Photobooth Agent.lnk"
+  RMDir "$SMPROGRAMS\Photobooth Agent"
 
   RMDir /r "$INSTDIR\bin\windows"
-  Delete "$INSTDIR\Photobooth.exe"
+  Delete "$INSTDIR\Photobooth Agent.exe"
   Delete "$INSTDIR\photobooth-gphoto-daemon-windows-amd64.exe"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 
-  DeleteRegKey HKLM "Software\Photobooth"
+  DeleteRegKey HKLM "Software\Photobooth Agent"
 SectionEnd

@@ -9,22 +9,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 PKG_ROOT="$DIST_DIR/pkg-root"
-APP_DIR="$PKG_ROOT/Photobooth.app"
+APP_DIR="$PKG_ROOT/Photobooth Agent.app"
 
 rm -rf "$PKG_ROOT" "$DIST_DIR/Photobooth-${ARCH}.pkg"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 
-cp "$DIST_DIR/photobooth-agent-macos-${ARCH}" "$APP_DIR/Contents/MacOS/Photobooth-bin"
+cp "$DIST_DIR/photobooth-agent-macos-${ARCH}" "$APP_DIR/Contents/MacOS/Photobooth Agent"
 cp "$DIST_DIR/photobooth-gphoto-daemon-macos-${ARCH}" "$APP_DIR/Contents/MacOS/photobooth-gphoto-daemon"
-chmod +x "$APP_DIR/Contents/MacOS/Photobooth-bin" "$APP_DIR/Contents/MacOS/photobooth-gphoto-daemon"
-
-cat > "$APP_DIR/Contents/MacOS/Photobooth" <<'LAUNCHER'
-#!/usr/bin/env bash
-DIR="$(cd "$(dirname "$0")" && pwd)"
-osascript -e "tell application \"Terminal\" to do script \"'$DIR/Photobooth-bin'\"" \
-          -e "tell application \"Terminal\" to activate"
-LAUNCHER
-chmod +x "$APP_DIR/Contents/MacOS/Photobooth"
+chmod +x "$APP_DIR/Contents/MacOS/Photobooth Agent" "$APP_DIR/Contents/MacOS/photobooth-gphoto-daemon"
 
 if [ -f "$ROOT_DIR/bin/darwin-${ARCH}/gphoto2" ]; then
   mkdir -p "$APP_DIR/Contents/MacOS/bin"
@@ -56,9 +48,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'EOF'
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Photobooth</string>
+  <string>Photobooth Agent</string>
   <key>CFBundleDisplayName</key>
-  <string>Photobooth</string>
+  <string>Photobooth Agent</string>
   <key>CFBundleIdentifier</key>
   <string>com.photobooth.agent</string>
   <key>CFBundleVersion</key>
@@ -66,7 +58,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<'EOF'
   <key>CFBundleShortVersionString</key>
   <string>1.0.0</string>
   <key>CFBundleExecutable</key>
-  <string>Photobooth</string>
+  <string>Photobooth Agent</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleIconFile</key>
