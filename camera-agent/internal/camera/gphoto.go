@@ -277,6 +277,23 @@ func EnsureGphotoDaemon(ip string) error {
 		return fmt.Errorf("binary photobooth-gphoto-daemon tidak ditemukan")
 	}
 	cmd := exec.Command(daemonPath, "-ip="+ip)
+	env := os.Environ()
+	if runtime.GOOS == "darwin" {
+		pathVal := os.Getenv("PATH")
+		extra := "/opt/homebrew/bin:/usr/local/bin"
+		if pathVal == "" {
+			pathVal = extra
+		} else if !strings.Contains(pathVal, "/opt/homebrew/bin") {
+			pathVal = pathVal + ":" + extra
+		}
+		env = append(env, "PATH="+pathVal)
+	}
+	if gp, _ := ResolveGphoto2Path(); gp != "" {
+		gpDir := filepath.Dir(gp)
+		env = append(env, "PATH="+gpDir+":"+os.Getenv("PATH"))
+		env = append(env, GphotoEnv(gp)...)
+	}
+	cmd.Env = env
 	configureDaemonCmd(cmd)
 	return cmd.Start()
 }
