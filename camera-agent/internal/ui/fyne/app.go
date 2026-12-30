@@ -255,10 +255,14 @@ func (u *appUI) showHomeDirModal() {
 			}
 		}, u.win)
 	})
-	content := container.NewVBox(
-		makeMuted("Pilih folder kerja utama untuk inbox foto, sertifikat TLS, dan simulasi cetak."),
+	desc := widget.NewLabel("Pilih folder kerja utama untuk inbox foto, sertifikat TLS, dan simulasi cetak.")
+	desc.Wrapping = fyne.TextWrapWord
+
+	inner := container.NewVBox(
+		desc,
 		container.NewBorder(nil, nil, nil, browseBtn, entry),
 	)
+	content := container.NewGridWrap(fyne.NewSize(480, 96), inner)
 	d := dialog.NewCustomConfirm("Setup Home Dir", "Simpan", "Nanti", content, func(ok bool) {
 		if !ok {
 			return
@@ -274,5 +278,6 @@ func (u *appUI) showHomeDirModal() {
 		}
 		u.setPage(u.activePage)
 	}, u.win)
+	d.Resize(fyne.NewSize(520, 210))
 	d.Show()
 }

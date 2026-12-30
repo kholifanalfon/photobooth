@@ -65,7 +65,7 @@ func (d *darkroomTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) col
 	case theme.ColorNameMenuBackground:
 		return colorRail
 	case theme.ColorNameOverlayBackground:
-		return colorRail
+		return colorActive
 	default:
 		return theme.DefaultTheme().Color(name, theme.VariantDark)
 	}
