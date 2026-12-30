@@ -137,8 +137,8 @@ func TestSimUploadCallsMarkSeenAndBroadcasts(t *testing.T) {
 
 	time.Sleep(80 * time.Millisecond)
 	_, stats := bus.Snapshot()
-	if stats.Shots != 0 {
-		t.Fatalf("watcher should skip MarkSeen file, got Shots=%d", stats.Shots)
+	if stats.Shots != 1 {
+		t.Fatalf("expected exactly 1 Shot (from /sim/upload, none duplicated by watcher), got Shots=%d", stats.Shots)
 	}
 }
 

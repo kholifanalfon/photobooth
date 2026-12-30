@@ -228,6 +228,8 @@ func (s *Server) handleSimUpload(w http.ResponseWriter, r *http.Request) {
 			src = "sim"
 		}
 		s.bus.Log("cam", events.LevelInfo, fmt.Sprintf("sim photo saved [%s]: %s (%d bytes)", src, safeName, len(data)))
+		s.bus.Emit(events.Event{Kind: events.KindShot})
+		s.bus.Emit(events.Event{Kind: events.KindUploadOK})
 	}
 
 	localPhotoURL := fmt.Sprintf("http://%s:%s/photos/%s", s.localIP, s.cfg.SimPort, safeName)

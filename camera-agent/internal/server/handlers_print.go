@@ -177,6 +177,9 @@ func (s *Server) handleLocalPrint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": err.Error()})
 		return
 	}
+	if s.bus != nil {
+		s.bus.Emit(events.Event{Kind: events.KindPrintOK})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":     true,
 		"jobId":       jobID,
