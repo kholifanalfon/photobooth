@@ -222,6 +222,9 @@ func (s *Server) handleSimUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 		return
 	}
+	if s.bus != nil {
+		s.bus.Log("cam", events.LevelInfo, fmt.Sprintf("sim photo saved: %s (%d bytes)", safeName, len(data)))
+	}
 
 	localPhotoURL := fmt.Sprintf("http://%s:%s/photos/%s", s.localIP, s.cfg.SimPort, safeName)
 	if s.hub != nil {
