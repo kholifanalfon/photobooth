@@ -64,7 +64,7 @@ func makeLogRow(entry events.LogEntry) fyne.CanvasObject {
 	lvl.TextSize = 11
 	lvl.TextStyle = fyne.TextStyle{Monospace: true, Bold: true}
 
-	tag := canvas.NewText(fmt.Sprintf("[%-6s]", entry.Tag), colorAccent)
+	tag := canvas.NewText(fmt.Sprintf("[%s]", entry.Tag), colorAccent)
 	tag.TextSize = 11
 	tag.TextStyle = fyne.TextStyle{Monospace: true, Bold: true}
 

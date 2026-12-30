@@ -36,7 +36,7 @@ func (l Level) Label() string {
 }
 
 func (e LogEntry) FormatPlain() string {
-	return fmt.Sprintf("%s\t%s\t[%s]\t%s", e.Time.Format("2006-01-02 15:04:05.000"), e.Level.Label(), e.Tag, e.Message)
+	return fmt.Sprintf("%s\t%s\t[%s] %s", e.Time.Format("2006-01-02 15:04:05.000"), e.Level.Label(), e.Tag, e.Message)
 }
 
 type Stats struct {
