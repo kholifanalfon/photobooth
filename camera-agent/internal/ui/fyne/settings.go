@@ -44,12 +44,12 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 	status := makeMuted(fmt.Sprintf("Versi rilis: %s", strings.TrimPrefix(updater.ReleaseTag, "photobooth-agent-")))
 
 	regenBtn := widget.NewButton("Regenerate Cert", func() {
-		if err := server.EnsureSelfSignedCert(strings.TrimSpace(certEntry.Text), strings.TrimSpace(keyEntry.Text), u.localIP); err != nil {
+		if err := server.RegenerateSelfSignedCert(strings.TrimSpace(certEntry.Text), strings.TrimSpace(keyEntry.Text), u.localIP); err != nil {
 			status.Text = fmt.Sprintf("Gagal buat sertifikat: %v", err)
 			status.Refresh()
 			return
 		}
-		status.Text = "Sertifikat TLS siap."
+		status.Text = "Sertifikat TLS diperbarui (file lama di-backup ke .bak). Klik Apply & Restart."
 		status.Refresh()
 	})
 

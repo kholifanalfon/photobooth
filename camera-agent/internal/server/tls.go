@@ -22,6 +22,33 @@ func EnsureSelfSignedCert(certPath, keyPath, localIP string) error {
 			return nil
 		}
 	}
+	return generateSelfSignedCert(certPath, keyPath, localIP)
+}
+
+// RegenerateSelfSignedCert backs up any existing certificate/key to *.bak
+// and overwrites them with a newly generated self-signed certificate.
+func RegenerateSelfSignedCert(certPath, keyPath, localIP string) error {
+	if err := backupFileIfExists(certPath); err != nil {
+		return fmt.Errorf("backup cert: %w", err)
+	}
+	if err := backupFileIfExists(keyPath); err != nil {
+		return fmt.Errorf("backup key: %w", err)
+	}
+	return generateSelfSignedCert(certPath, keyPath, localIP)
+}
+
+func backupFileIfExists(path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	return os.WriteFile(path+".bak", data, 0o600)
+}
+
+func generateSelfSignedCert(certPath, keyPath, localIP string) error {
 	if err := os.MkdirAll(filepath.Dir(certPath), 0o755); err != nil {
 		return fmt.Errorf("create cert dir: %w", err)
 	}

@@ -1347,7 +1347,7 @@ export default function LandingConfigDrawer({
                       </label>
 
                       {/* Mode Kiosk Silent vs Print Agent vs Web Bluetooth vs Native Browser */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
                           onClick={() => onUpdateConfig({ printMethod: 'kiosk' })}
