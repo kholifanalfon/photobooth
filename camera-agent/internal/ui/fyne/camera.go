@@ -9,17 +9,32 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 
 	"photobooth-camera-agent/internal/camera"
 )
 
+func modeHintText(mode string) string {
+	switch mode {
+	case "ptpip":
+		return "Trigger & unduh foto langsung melalui Wi-Fi PTP/IP (gphoto2)."
+	case "hybrid":
+		return "Trigger via PTP/IP (gphoto2), foto dikirim otomatis lewat FTP Wi-Fi."
+	default:
+		return "Kamera mengirim foto otomatis ke server FTP lokal (port 2121)."
+	}
+}
+
 func (u *appUI) buildCameraPage() fyne.CanvasObject {
+	modeHint := makeMuted(modeHintText(u.cfg.CameraMode))
 	modeRadio := widget.NewRadioGroup([]string{"ftp", "ptpip", "hybrid"}, func(val string) {
 		if val == "" {
 			return
 		}
 		u.cfg.CameraMode = val
+		modeHint.Text = modeHintText(val)
+		modeHint.Refresh()
 		u.saveCfg()
 		if u.cb.OnCameraModeChange != nil {
 			u.cb.OnCameraModeChange(val)
@@ -42,6 +57,7 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		}, u.win)
 	})
 
+	saveStatus := makeMuted("")
 	saveCamBtn := widget.NewButton("Simpan Kamera", func() {
 		u.cfg.CameraIP = strings.TrimSpace(ipEntry.Text)
 		newDir := strings.TrimSpace(watchEntry.Text)
@@ -52,6 +68,8 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 			}
 		}
 		u.saveCfg()
+		saveStatus.Text = "Tersimpan."
+		saveStatus.Refresh()
 	})
 	saveCamBtn.Importance = widget.HighImportance
 
@@ -68,17 +86,24 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		profileSelect.SetSelected(u.cb.GetSimProfile().ID)
 	}
 
-	configTab := container.NewVScroll(container.NewVBox(
+	leftCol := container.NewVBox(
 		makeMuted("Mode Kamera"),
 		modeRadio,
+		modeHint,
+		makeHairline(),
 		makeMuted("IP Kamera (PTP/IP)"),
 		ipEntry,
 		makeMuted("Watch Dir (Inbox Foto)"),
 		container.NewBorder(nil, nil, nil, watchBrowse, watchEntry),
-		saveCamBtn,
-		makeHairline(),
+		container.NewHBox(saveCamBtn, saveStatus, layout.NewSpacer()),
+	)
+	rightCol := container.NewVBox(
 		makeMuted("Profil Simulator PTP/IP"),
 		profileSelect,
+		makeMuted("Digunakan untuk /camera-sim dan simulator TCP port 15740."),
+	)
+	configTab := container.NewVScroll(container.NewPadded(
+		container.NewGridWithColumns(2, container.NewPadded(leftCol), container.NewPadded(rightCol)),
 	))
 
 	output := newSelectableText("", true)
