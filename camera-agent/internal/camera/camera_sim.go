@@ -435,7 +435,8 @@ const cameraSimHTML = `<!doctype html>
           body: JSON.stringify({
             shotId,
             filename: shotId + '.jpg',
-            imageData: dataUrl
+            imageData: dataUrl,
+            source: captureSource
           })
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);

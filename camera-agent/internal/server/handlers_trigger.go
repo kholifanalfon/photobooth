@@ -172,6 +172,7 @@ func (s *Server) handleSimUpload(w http.ResponseWriter, r *http.Request) {
 		ShotID    string `json:"shotId"`
 		Filename  string `json:"filename"`
 		ImageData string `json:"imageData"`
+		Source    string `json:"source"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 25<<20)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid json"})
@@ -222,7 +223,11 @@ func (s *Server) handleSimUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.bus != nil {
-		s.bus.Log("cam", events.LevelInfo, fmt.Sprintf("sim photo saved: %s (%d bytes)", safeName, len(data)))
+		src := strings.TrimSpace(req.Source)
+		if src == "" {
+			src = "sim"
+		}
+		s.bus.Log("cam", events.LevelInfo, fmt.Sprintf("sim photo saved [%s]: %s (%d bytes)", src, safeName, len(data)))
 	}
 
 	localPhotoURL := fmt.Sprintf("http://%s:%s/photos/%s", s.localIP, s.cfg.SimPort, safeName)
