@@ -428,6 +428,7 @@ func (h *sseHub) broadcast(eventName string, payload any) {
 	}
 	msg := fmt.Sprintf("event: %s\ndata: %s\n\n", eventName, string(raw))
 	h.mu.Lock()
+	count := len(h.clients)
 	for ch := range h.clients {
 		select {
 		case ch <- msg:
@@ -435,6 +436,9 @@ func (h *sseHub) broadcast(eventName string, payload any) {
 		}
 	}
 	h.mu.Unlock()
+	if eventName != "ping" {
+		log.Printf("[sse] broadcast %s -> %d client(s)", eventName, count)
+	}
 }
 
 func envOrDefault(key, fallback string) string {
@@ -876,7 +880,12 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		flusher.Flush()
 
 		ch := hub.add()
-		defer hub.remove(ch)
+		clientIP := detectClientIP(r)
+		bus.Log("sse", levelInfo, fmt.Sprintf("client connected (%s)", clientIP))
+		defer func() {
+			hub.remove(ch)
+			bus.Log("sse", levelInfo, fmt.Sprintf("client disconnected (%s)", clientIP))
+		}()
 
 		ticker := time.NewTicker(20 * time.Second)
 		defer ticker.Stop()
@@ -1623,6 +1632,10 @@ func main() {
 		log.SetOutput(LogWriter{bus: bus})
 		log.SetFlags(0)
 		defer log.SetOutput(prevLogOut)
+
+		if err := loadPersistedConfig(&cfg); err == nil {
+			bus.Log("config", levelInfo, "Loaded saved configuration")
+		}
 
 		var startOnce sync.Once
 		seen := make(map[string]bool)
