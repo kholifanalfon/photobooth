@@ -209,11 +209,13 @@ func FilterCameras(cameras []string, query string) []string {
 	return out
 }
 
+var daemonCaptureURL = "http://127.0.0.1:8089/capture"
+
 // TryGphotoDaemonCapture asks the local gphoto daemon to capture if running.
 func TryGphotoDaemonCapture(mode, outFile string) bool {
 	body := fmt.Sprintf(`{"mode":%q,"outFile":%q}`, mode, outFile)
 	client := &http.Client{Timeout: 2 * time.Second}
-	resp, err := client.Post("http://127.0.0.1:8089/capture", "application/json", strings.NewReader(body))
+	resp, err := client.Post(daemonCaptureURL, "application/json", strings.NewReader(body))
 	if err != nil {
 		return false
 	}

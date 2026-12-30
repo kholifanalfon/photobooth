@@ -58,6 +58,10 @@ func TestModeStateConcurrent(t *testing.T) {
 }
 
 func TestBackendStrategies(t *testing.T) {
+	origURL := daemonCaptureURL
+	daemonCaptureURL = "http://127.0.0.1:1/capture"
+	t.Cleanup(func() { daemonCaptureURL = origURL })
+
 	bus := events.NewBus()
 	ctx := context.Background()
 	dir := t.TempDir()
