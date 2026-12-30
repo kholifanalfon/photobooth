@@ -2,6 +2,7 @@
 set -euo pipefail
 
 TARGET_OS="all"
+WITH_INSTALLER=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --os)
@@ -12,13 +13,17 @@ while [ $# -gt 0 ]; do
       TARGET_OS="${1#*=}"
       shift
       ;;
+    --with-installer)
+      WITH_INSTALLER=1
+      shift
+      ;;
     -h|--help)
-      echo "Usage: ./build.sh [--os all|windows|macos|linux]"
+      echo "Usage: ./build.sh [--os all|windows|macos|linux] [--with-installer]"
       exit 0
       ;;
     *)
       echo "Unknown option: $1" >&2
-      echo "Usage: ./build.sh [--os all|windows|macos|linux]" >&2
+      echo "Usage: ./build.sh [--os all|windows|macos|linux] [--with-installer]" >&2
       exit 1
       ;;
   esac
@@ -104,6 +109,34 @@ fi
 if [ "$TARGET_OS" = "all" ] || [ "$TARGET_OS" = "linux" ]; then
   build_agent linux amd64 dist/photobooth-agent-linux-amd64
   chmod +x dist/photobooth-agent-linux-amd64
+fi
+
+if [ "$WITH_INSTALLER" -eq 1 ]; then
+  echo "Building installers (target: $TARGET_OS)..."
+  if [ "$TARGET_OS" = "all" ] || [ "$TARGET_OS" = "linux" ]; then
+    if command -v dpkg-deb >/dev/null 2>&1; then
+      ./installer/build-linux-deb.sh
+    else
+      echo "  [skip] dpkg-deb not found; run ./installer/build-linux-deb.sh on Linux."
+    fi
+  fi
+  if [ "$TARGET_OS" = "all" ] || [ "$TARGET_OS" = "macos" ]; then
+    if [ "$HOST_OS" = "darwin" ]; then
+      ./installer/build-macos-dmg.sh
+      ./installer/build-macos-pkg.sh
+    else
+      echo "  [skip] macOS installers (.dmg/.pkg) must be built on macOS."
+    fi
+  fi
+  if [ "$TARGET_OS" = "all" ] || [ "$TARGET_OS" = "windows" ]; then
+    if command -v iscc >/dev/null 2>&1; then
+      iscc installer/photobooth.iss
+    elif command -v makensis >/dev/null 2>&1; then
+      makensis installer/photobooth.nsi
+    else
+      echo "  [skip] iscc/makensis not found; compile installer/photobooth.iss or photobooth.nsi."
+    fi
+  fi
 fi
 
 echo "Done! Binaries & archives saved in camera-agent/dist/"

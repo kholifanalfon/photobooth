@@ -22,7 +22,9 @@ go build -o photobooth-gphoto-daemon ./gphoto-daemon
 # Or target a specific OS (all | windows | macos | linux)
 ./build.sh --os linux
 ./build.sh --os macos
-./build.sh --os windows
+# Build binaries and installers together
+./build.sh --os linux --with-installer
+./build.sh --os macos --with-installer
 ```
 
 ## Packaging / Installers
