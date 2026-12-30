@@ -109,6 +109,14 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 	brand.TextStyle = fyne.TextStyle{Bold: true}
 	ipText := makeMuted(localIP)
 
+	var brandHeader fyne.CanvasObject = container.NewVBox(brand, ipText)
+	if len(appIconBytes) > 0 {
+		logo := canvas.NewImageFromResource(fyne.NewStaticResource("sidebar-icon.png", appIconBytes))
+		logo.FillMode = canvas.ImageFillContain
+		logo.SetMinSize(fyne.NewSize(28, 28))
+		brandHeader = container.NewHBox(logo, container.NewVBox(brand, ipText))
+	}
+
 	navDef := []struct {
 		page  Page
 		label string
@@ -121,7 +129,7 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 	}
 
 	railItems := []fyne.CanvasObject{
-		container.NewPadded(container.NewVBox(brand, ipText)),
+		container.NewPadded(brandHeader),
 		makeHairline(),
 	}
 	for _, item := range navDef {
