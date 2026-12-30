@@ -3,19 +3,27 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
+	"net"
+	"runtime"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
 const guiDefaultEnabled = true
+
+//go:embed icon.png
+var appIconBytes []byte
 
 type guiPage int
 
@@ -35,7 +43,11 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	a := app.NewWithID("com.photobooth.agent")
 	a.Settings().SetTheme(&darkroomTheme{})
 
+	appIconRes := fyne.NewStaticResource("icon.png", appIconBytes)
+	a.SetIcon(appIconRes)
+
 	w := a.NewWindow("Photobooth Agent")
+	w.SetIcon(appIconRes)
 	w.Resize(fyne.NewSize(1040, 760))
 
 	if onStart != nil {
@@ -44,43 +56,114 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 
 	activePage := pageDashboard
 
-	// Live widgets updated from EventBus
-	activityLabel := widget.NewLabel("Waiting for activity...")
-	activityLabel.Wrapping = fyne.TextWrapWord
+	formatLogEntry := func(e LogEntry) string {
+		lvl := "INFO   "
+		switch e.Level {
+		case levelWarn:
+			lvl = "WARNING"
+		case levelError:
+			lvl = "ERROR  "
+		}
+		return fmt.Sprintf("[%s] %s  [%s] %s", e.Time.Format("2006-01-02 15:04:05"), lvl, e.Tag, e.Message)
+	}
+
+	// Read-only multiline entry helper so users can drag-select and Ctrl+C any portion of text.
+	newSelectableText := func(initial string, mono bool) *widget.Entry {
+		e := widget.NewMultiLineEntry()
+		e.Wrapping = fyne.TextWrapWord
+		if mono {
+			e.TextStyle = fyne.TextStyle{Monospace: true}
+		}
+		e.SetText(initial)
+		locked := initial
+		e.OnChanged = func(s string) {
+			if s != locked {
+				e.SetText(locked)
+			}
+		}
+		return e
+	}
+	setSelectableText := func(e *widget.Entry, text string) {
+		prev := e.OnChanged
+		e.OnChanged = nil
+		e.SetText(text)
+		locked := text
+		e.OnChanged = func(s string) {
+			if s != locked {
+				e.SetText(locked)
+			}
+		}
+		_ = prev
+	}
+
+	// Helper to render a single colored log row (timestamp muted, level colored, message crisp)
+	makeLogRow := func(e LogEntry) fyne.CanvasObject {
+		lvlText := "INFO   "
+		lvlColor := colorLive
+		switch e.Level {
+		case levelWarn:
+			lvlText = "WARNING"
+			lvlColor = colorWarnDot
+		case levelError:
+			lvlText = "ERROR  "
+			lvlColor = colorAccent
+		}
+		ts := canvas.NewText("["+e.Time.Format("2006-01-02 15:04:05")+"]", colorStone)
+		ts.TextStyle = fyne.TextStyle{Monospace: true}
+		ts.TextSize = 12
+
+		lv := canvas.NewText(lvlText, lvlColor)
+		lv.TextStyle = fyne.TextStyle{Bold: true, Monospace: true}
+		lv.TextSize = 12
+
+		msg := canvas.NewText(fmt.Sprintf("[%s] %s", e.Tag, e.Message), colorInk)
+		msg.TextStyle = fyne.TextStyle{Monospace: true}
+		msg.TextSize = 12
+
+		return container.NewHBox(ts, lv, msg)
+	}
+
+	// Live colored log containers updated from EventBus
+	activityBox := container.NewVBox()
+	logsBox := container.NewVBox()
+	logsPlainText := ""
 
 	statsSummary := widget.NewLabel("0 shots · 0 uploaded · 0 printed")
 	statsSummary.TextStyle = fyne.TextStyle{Monospace: false}
-
-	logsText := widget.NewLabel("")
-	logsText.Wrapping = fyne.TextWrapWord
 
 	refreshData := func() {
 		entries, stats := bus.Snapshot()
 		statsSummary.SetText(fmt.Sprintf("%d shots · %d uploaded · %d failed · %d printed",
 			stats.Shots, stats.Uploaded, stats.Failed, stats.Printed))
 
-		// Recent 3 lines for Dashboard ledger
-		start := len(entries) - 3
+		// Recent 12 lines for Dashboard Activity panel (newest first)
+		start := len(entries) - 12
 		if start < 0 {
 			start = 0
 		}
+		actObjs := make([]fyne.CanvasObject, 0, 12)
 		if len(entries) == 0 {
-			activityLabel.SetText("No recent activity yet")
+			empty := canvas.NewText("No recent activity yet", colorStone)
+			empty.TextSize = 12
+			actObjs = append(actObjs, empty)
 		} else {
-			lines := make([]string, 0, 3)
 			for i := len(entries) - 1; i >= start; i-- {
-				e := entries[i]
-				lines = append(lines, fmt.Sprintf("%s  %s", e.Time.Format("15:04"), e.Message))
+				actObjs = append(actObjs, makeLogRow(entries[i]))
 			}
-			activityLabel.SetText(strings.Join(lines, "\n"))
 		}
+		activityBox.Objects = actObjs
+		activityBox.Refresh()
 
-		// Full log buffer for Logs page
-		allLines := make([]string, 0, len(entries))
+		// Full colored log buffer for Logs page
+		logObjs := make([]fyne.CanvasObject, 0, len(entries))
+		plainLines := make([]string, 0, len(entries))
 		for _, e := range entries {
-			allLines = append(allLines, e.FormatPlain())
+			logObjs = append(logObjs, makeLogRow(e))
+			plainLines = append(plainLines, formatLogEntry(e))
 		}
-		logsText.SetText(strings.Join(allLines, "\n"))
+		logsPlainText = strings.Join(plainLines, "\n")
+		logsBox.Objects = logObjs
+		logsBox.Refresh()
 	}
 
 	bus.SetSender(func(_ AgentEvent) {
@@ -117,10 +200,10 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	}
 
 	buildDashboard := func() fyne.CanvasObject {
-		// Left: matte viewfinder placeholder + exposure specs + Test capture
+		// Left: matte viewfinder placeholder + toggle + exposure specs + Test capture
 		frameBg := canvas.NewRectangle(colorRail)
-		frameBg.SetMinSize(fyne.NewSize(460, 320))
-		frameTitle := canvas.NewText("Live viewfinder", colorStone)
+		frameBg.SetMinSize(fyne.NewSize(460, 280))
+		frameTitle := canvas.NewText("Live viewfinder paused (hemat RAM/CPU)", colorStone)
 		frameTitle.TextSize = 13
 		frameTitle.Alignment = fyne.TextAlignCenter
 		viewfinder := container.NewStack(
@@ -128,11 +211,35 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			container.NewCenter(frameTitle),
 		)
 
+		livePreviewCheck := widget.NewCheck("Live preview", func(enabled bool) {
+			if enabled {
+				frameTitle.Text = "Live viewfinder active"
+				bus.Log("liveview", levelInfo, "Live preview enabled")
+			} else {
+				frameTitle.Text = "Live viewfinder paused (hemat RAM/CPU)"
+				bus.Log("liveview", levelInfo, "Live preview disabled")
+			}
+			frameTitle.Refresh()
+		})
+		livePreviewCheck.SetChecked(false)
+
 		camMode := strings.ToUpper(cfg.CameraMode)
 		if camMode == "" {
 			camMode = "FTP"
 		}
-		specText := fmt.Sprintf("Mode: %s  ·  Port: %s  ·  Local IP: %s", camMode, cfg.SimPort, localIP)
+		scheme := "http"
+		if cfg.UseHTTPS {
+			scheme = "https"
+		}
+		agentURL := fmt.Sprintf("%s://%s:%s", scheme, localIP, cfg.SimPort)
+		endpointsInfo := fmt.Sprintf(
+			"Agent URL : %s\nCam Sim   : %s/camera-sim\nPrint Sim : %s/print-sim\nFTP       : %s:2121  (user: photobooth  pass: 1234)",
+			agentURL, agentURL, agentURL, localIP,
+		)
+		endpointsLabel := newSelectableText(endpointsInfo, true)
+		endpointsLabel.SetMinRowsVisible(5)
+
+		specText := fmt.Sprintf("%s/%s  ·  Mode: %s  ·  Watch: %s", runtime.GOOS, runtime.GOARCH, camMode, cfg.WatchDir)
 		captureBtn := widget.NewButton("Test capture", func() {
 			if onSimTest != nil {
 				onSimTest()
@@ -140,51 +247,92 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			}
 		})
 
+		copyEndpointsBtn := widget.NewButton("Copy", func() {
+			w.Clipboard().SetContent(endpointsInfo)
+			bus.Log("ui", levelInfo, "Endpoints & FTP copied to clipboard")
+		})
+
 		left := container.NewVBox(
 			makeHeading("Dashboard"),
+			makeMuted(specText),
 			container.NewPadded(viewfinder),
-			container.NewHBox(makeMuted(specText), layout.NewSpacer(), captureBtn),
+			container.NewHBox(livePreviewCheck, layout.NewSpacer(), captureBtn),
 			statsSummary,
+			makeHairline(),
+			container.NewHBox(makeMuted("Endpoints & FTP"), layout.NewSpacer(), copyEndpointsBtn),
+			endpointsLabel,
 		)
 
-		// Right: hairline-separated ledger (Server, Printer, Activity)
+		// Right: hairline-separated ledger (Server, Printer, Services, Activity)
 		serverHost := cfg.ServerURL
 		if serverHost == "" {
 			serverHost = "Local only"
 		}
 		printerName := cfg.PrinterName
-		printerState := "Disabled"
+		printerState := "Off"
 		if cfg.EnablePrint {
-			printerState = "Ready"
+			printerState = "Active (Direct LAN / SSE)"
 			if cfg.PrintDryRun {
 				printerState = "Dry run"
 			}
 		}
 
-		right := container.NewVBox(
+		httpsState := "Off"
+		if cfg.UseHTTPS {
+			httpsState = "Active"
+		}
+		ptpipState := "Not configured"
+		if cfg.CameraIP != "" {
+			ptpipState = cfg.CameraIP
+		}
+		printSvc := "Off"
+		if cfg.EnablePrint {
+			printSvc = "Active"
+		}
+		servicesText := fmt.Sprintf(
+			"Kamera : Ready (%s)\nHTTPS  : %s\nFTP    : Active\nPrint  : %s\nPTP/IP : %s",
+			strings.ToLower(camMode), httpsState, printSvc, ptpipState,
+		)
+		servicesLabel := newSelectableText(servicesText, true)
+		servicesLabel.SetMinRowsVisible(5)
+
+		rightTop := container.NewVBox(
 			makeLedgerRow("Server", serverHost, fmt.Sprintf("Event: %s", cfg.EventID)),
 			makeHairline(),
 			makeLedgerRow("Printer", printerName, printerState),
 			makeHairline(),
 			container.NewVBox(
-				makeMuted("Activity"),
-				activityLabel,
+				makeMuted("Services"),
+				servicesLabel,
 			),
+			makeHairline(),
+			makeMuted("Activity"),
 		)
+		right := container.NewBorder(rightTop, nil, nil, nil, container.NewScroll(activityBox))
 
 		return container.NewPadded(container.NewHSplit(left, right))
 	}
 
 	buildCamera := func() fyne.CanvasObject {
 		gphotoPath, _ := resolveGphoto2Path()
-		modeSelect := widget.NewSelect([]string{"ftp", "ptpip", "hybrid"}, func(val string) {
+		gphotoStatus := makeMuted(fmt.Sprintf("gphoto2: %s", gphotoPath))
+		if gphotoPath == "" {
+			gphotoStatus = makeMuted("gphoto2: tidak ditemukan di bin/ atau PATH")
+		}
+
+		// ---- Tab 1: Konfigurasi ----
+		modeRadio := widget.NewRadioGroup([]string{"ftp", "ptpip", "hybrid"}, func(val string) {
+			if val == "" {
+				return
+			}
 			cfg.CameraMode = val
 			bus.Log("camera", levelInfo, fmt.Sprintf("Camera mode changed to %s", val))
 		})
+		modeRadio.Horizontal = true
 		if cfg.CameraMode == "" {
-			modeSelect.SetSelected("ftp")
+			modeRadio.SetSelected("ftp")
 		} else {
-			modeSelect.SetSelected(strings.ToLower(cfg.CameraMode))
+			modeRadio.SetSelected(strings.ToLower(cfg.CameraMode))
 		}
 
 		ipEntry := widget.NewEntry()
@@ -194,36 +342,129 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			cfg.CameraIP = strings.TrimSpace(val)
 		}
 
-		gphotoOutput := widget.NewLabel("Belum ada perintah gphoto2 dijalankan.")
-		gphotoOutput.Wrapping = fyne.TextWrapWord
-		gphotoStatus := makeMuted(fmt.Sprintf("gphoto2: %s", gphotoPath))
-		if gphotoPath == "" {
-			gphotoStatus = makeMuted("gphoto2: tidak ditemukan di bin/ atau PATH")
+		watchEntry := widget.NewEntry()
+		watchEntry.SetPlaceHolder("./tether-inbox")
+		watchEntry.SetText(cfg.WatchDir)
+		watchEntry.OnChanged = func(val string) {
+			cfg.WatchDir = strings.TrimSpace(val)
 		}
+		browseWatchBtn := widget.NewButton("Browse...", func() {
+			dialog.NewFolderOpen(func(uri fyne.ListableURI, err error) {
+				if err != nil || uri == nil {
+					return
+				}
+				path := uri.Path()
+				cfg.WatchDir = path
+				watchEntry.SetText(path)
+				bus.Log("camera", levelInfo, fmt.Sprintf("Watch folder changed to %s", path))
+			}, w).Show()
+		})
 
-		runAction := func(action string, args ...string) {
-			gphotoOutput.SetText(fmt.Sprintf("Menjalankan gphoto2 %s...", strings.Join(args, " ")))
+		connLog := newSelectableText("Belum ada pengujian koneksi kamera.", true)
+		connLog.SetMinRowsVisible(10)
+
+		testConnBtn := widget.NewButton("Uji Koneksi", func() {
+			ip := strings.TrimSpace(ipEntry.Text)
+			if ip == "" {
+				setSelectableText(connLog, "Isi Camera IP terlebih dahulu untuk uji koneksi PTP/IP.")
+				return
+			}
+			setSelectableText(connLog, fmt.Sprintf("Menguji koneksi PTP/IP ke %s:15740...", ip))
 			go func() {
-				res := runGphotoCommand(gphotoPath, action, args...)
+				addr := net.JoinHostPort(ip, "15740")
+				c, err := net.DialTimeout("tcp", addr, 3*time.Second)
+				if err != nil {
+					fyne.Do(func() {
+						setSelectableText(connLog, fmt.Sprintf("[GAGAL] Tidak dapat terhubung ke %s\nError: %v", addr, err))
+						bus.Log("camera", levelError, fmt.Sprintf("PTP/IP test failed (%s): %v", addr, err))
+					})
+					return
+				}
+				c.Close()
+
+				sumRes := runGphotoCommand(gphotoPath, "summary", "--summary", "--port", "ptpip:"+ip)
+				abRes := runGphotoCommand(gphotoPath, "abilities", "--abilities", "--port", "ptpip:"+ip)
+				var sb strings.Builder
+				sb.WriteString(fmt.Sprintf("[BERHASIL] Terhubung ke %s\n", addr))
+				sb.WriteString("\n--- SUMMARY ---\n")
+				if sumRes.Err != nil {
+					sb.WriteString(fmt.Sprintf("Error: %v\n%s\n", sumRes.Err, sumRes.Output))
+				} else {
+					sb.WriteString(sumRes.Output + "\n")
+				}
+				sb.WriteString("\n--- ABILITIES ---\n")
+				if abRes.Err != nil {
+					sb.WriteString(fmt.Sprintf("Error: %v\n%s\n", abRes.Err, abRes.Output))
+				} else {
+					sb.WriteString(abRes.Output + "\n")
+				}
 				fyne.Do(func() {
-					if res.Err != nil {
-						if res.Output != "" {
-							gphotoOutput.SetText(fmt.Sprintf("Error: %v\n\n%s", res.Err, res.Output))
-						} else {
-							gphotoOutput.SetText(fmt.Sprintf("Error: %v", res.Err))
-						}
-						bus.Log("gphoto2", levelError, fmt.Sprintf("%s failed: %v", action, res.Err))
-						return
-					}
-					if res.Output == "" {
-						gphotoOutput.SetText("(tidak ada output)")
-					} else {
-						gphotoOutput.SetText(res.Output)
-					}
-					bus.Log("gphoto2", levelInfo, fmt.Sprintf("%s ok (%s)", action, res.Duration.Round(10*1e6)))
+					setSelectableText(connLog, sb.String())
+					bus.Log("camera", levelInfo, fmt.Sprintf("PTP/IP connected: %s", addr))
 				})
 			}()
-		}
+		})
+
+		autoDetectBtn := widget.NewButton("Auto Detect", func() {
+			dlgText := newSelectableText("Menjalankan gphoto2 --auto-detect...", true)
+			dlgText.SetMinRowsVisible(10)
+			dlg := dialog.NewCustom("Auto Detect Kamera (gphoto2)", "Tutup", container.NewVScroll(dlgText), w)
+			dlg.Resize(fyne.NewSize(620, 360))
+			dlg.Show()
+
+			go func() {
+				res := runGphotoCommand(gphotoPath, "auto-detect", "--auto-detect")
+				fyne.Do(func() {
+					var msg string
+					if res.Err != nil {
+						msg = fmt.Sprintf("[AUTO DETECT GAGAL] %v\n\n%s", res.Err, res.Output)
+						bus.Log("gphoto2", levelError, fmt.Sprintf("auto-detect failed: %v", res.Err))
+					} else {
+						msg = fmt.Sprintf("[AUTO DETECT OK (%s)]\n\n%s", res.Duration.Round(10*time.Millisecond), res.Output)
+						bus.Log("gphoto2", levelInfo, fmt.Sprintf("auto-detect ok (%s)", res.Duration.Round(10*time.Millisecond)))
+					}
+					setSelectableText(dlgText, msg)
+					setSelectableText(connLog, msg)
+				})
+			}()
+		})
+
+		captureBtn := widget.NewButton("Test capture", func() {
+			if onSimTest != nil {
+				onSimTest()
+				bus.Log("camera", levelInfo, "Manual test capture triggered")
+			}
+		})
+
+		copyConnBtn := widget.NewButton("Copy log", func() {
+			w.Clipboard().SetContent(connLog.Text)
+			bus.Log("ui", levelInfo, "Camera connection log copied")
+		})
+
+		configTop := container.NewVBox(
+			container.NewVBox(makeMuted("Camera mode"), modeRadio),
+			container.NewVBox(
+				makeMuted("Camera IP (Wi-Fi PTP/IP)"),
+				container.NewBorder(nil, nil, nil, testConnBtn, ipEntry),
+			),
+			container.NewVBox(
+				makeMuted("Watch folder"),
+				container.NewBorder(nil, nil, nil, browseWatchBtn, watchEntry),
+			),
+			container.NewHBox(captureBtn, autoDetectBtn, layout.NewSpacer(), gphotoStatus),
+			makeHairline(),
+			container.NewHBox(makeMuted("Log koneksi kamera, summary & abilities"), layout.NewSpacer(), copyConnBtn),
+		)
+
+		tabConfig := container.NewPadded(container.NewBorder(
+			configTop,
+			nil, nil, nil,
+			container.NewVScroll(connLog),
+		))
+
+		// ---- Tab 2: Explore Camera ----
+		exploreOutput := newSelectableText("Klik \"Load List\" atau tunggu daftar kamera dimuat...", true)
+		exploreOutput.SetMinRowsVisible(14)
 
 		var supportedCameras []string
 		var filteredCameras []string
@@ -240,17 +481,18 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 				return
 			}
 			camName := filteredCameras[id]
-			gphotoOutput.SetText(fmt.Sprintf("Memuat abilities untuk %q (tanpa perlu connect kamera)...", camName))
+			setSelectableText(exploreOutput, fmt.Sprintf("Memuat abilities untuk %q (tanpa connect kamera)...", camName))
 			go func() {
 				res := runGphotoCommand(gphotoPath, "abilities", "--abilities", "--camera", camName, "--port", "usb:")
 				fyne.Do(func() {
 					if res.Err != nil {
-						gphotoOutput.SetText(fmt.Sprintf("Error (%s): %v\n\n%s", camName, res.Err, res.Output))
+						setSelectableText(exploreOutput, fmt.Sprintf("Error (%s): %v\n\n%s", camName, res.Err, res.Output))
 						bus.Log("gphoto2", levelError, fmt.Sprintf("abilities %s failed: %v", camName, res.Err))
 						return
 					}
-					gphotoOutput.SetText(fmt.Sprintf("=== %s ===\n\n%s", camName, res.Output))
-					bus.Log("gphoto2", levelInfo, fmt.Sprintf("abilities %s ok (%s)", camName, res.Duration.Round(10*1e6)))
+					msg := fmt.Sprintf("=== %s ===\n(Offline via gphoto2 --abilities --port usb:; --summary membutuhkan kamera fisik terhubung)\n\n%s", camName, res.Output)
+					setSelectableText(exploreOutput, msg)
+					bus.Log("gphoto2", levelInfo, fmt.Sprintf("abilities %s ok (%s)", camName, res.Duration.Round(10*time.Millisecond)))
 				})
 			}()
 		}
@@ -269,19 +511,19 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			cameraList.UnselectAll()
 			cameraList.Refresh()
 			if len(matches) == 0 {
-				gphotoOutput.SetText("Tidak ada kamera yang cocok dengan pencarian.")
+				setSelectableText(exploreOutput, "Tidak ada kamera yang cocok dengan pencarian.")
 			} else {
-				gphotoOutput.SetText(fmt.Sprintf("%d kamera ditemukan. Klik nama kamera di kiri untuk melihat detail abilities.", len(matches)))
+				setSelectableText(exploreOutput, fmt.Sprintf("%d kamera ditemukan. Klik nama kamera di kiri untuk melihat abilities.", len(matches)))
 			}
 		}
 
-		listCamBtn := widget.NewButton("List Cameras", func() {
-			gphotoOutput.SetText("Memuat daftar kamera yang didukung gphoto2...")
+		loadCameras := func() {
+			setSelectableText(exploreOutput, "Memuat daftar kamera dari gphoto2 --list-cameras...")
 			go func() {
 				res := runGphotoCommand(gphotoPath, "list-cameras", "--list-cameras")
 				fyne.Do(func() {
 					if res.Err != nil {
-						gphotoOutput.SetText(fmt.Sprintf("Error: %v\n\n%s", res.Err, res.Output))
+						setSelectableText(exploreOutput, fmt.Sprintf("Error: %v\n\n%s", res.Err, res.Output))
 						bus.Log("gphoto2", levelError, fmt.Sprintf("list-cameras failed: %v", res.Err))
 						return
 					}
@@ -290,42 +532,39 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 					bus.Log("gphoto2", levelInfo, fmt.Sprintf("list-cameras ok (%d cameras)", len(supportedCameras)))
 				})
 			}()
-		})
-		detectBtn := widget.NewButton("Auto Detect", func() { runAction("auto-detect", "--auto-detect") })
-		abilitiesBtn := widget.NewButton("Abilities", func() { runAction("abilities", "--abilities") })
-		summaryBtn := widget.NewButton("Summary", func() { runAction("summary", "--summary") })
-		captureBtn := widget.NewButton("Test capture", func() {
-			if onSimTest != nil {
-				onSimTest()
-				bus.Log("camera", levelInfo, "Manual test capture triggered")
-			}
+		}
+		loadBtn := widget.NewButton("Load List", loadCameras)
+		copyExploreBtn := widget.NewButton("Copy", func() {
+			w.Clipboard().SetContent(exploreOutput.Text)
+			bus.Log("ui", levelInfo, "Explore camera output copied")
 		})
 
-		controls := container.NewVBox(
-			makeHeading("Camera"),
-			makeHairline(),
-			container.NewGridWithColumns(2,
-				container.NewVBox(makeMuted("Camera mode"), modeSelect),
-				container.NewVBox(makeMuted("Camera IP (Wi-Fi PTP/IP)"), ipEntry),
-			),
-			container.NewHBox(
-				makeLedgerRow("Watch folder", cfg.WatchDir, fmt.Sprintf("Poll: %s", cfg.PollInterval)),
-				layout.NewSpacer(),
-				captureBtn,
-			),
-			makeHairline(),
-			container.NewHBox(makeMuted("gphoto2 tools & abilities"), layout.NewSpacer(), gphotoStatus),
-			container.NewHBox(listCamBtn, detectBtn, abilitiesBtn, summaryBtn),
-			filterEntry,
+		exploreTop := container.NewVBox(
+			container.NewBorder(nil, nil, nil, container.NewHBox(loadBtn, copyExploreBtn), filterEntry),
 		)
+		split := container.NewHSplit(cameraList, container.NewVScroll(exploreOutput))
+		split.Offset = 0.38
 
-		split := container.NewHSplit(cameraList, container.NewVScroll(gphotoOutput))
-		split.Offset = 0.42
-
-		return container.NewPadded(container.NewBorder(
-			controls,
+		tabExplore := container.NewPadded(container.NewBorder(
+			exploreTop,
 			nil, nil, nil,
 			split,
+		))
+
+		tabs := container.NewAppTabs(
+			container.NewTabItem("Konfigurasi", tabConfig),
+			container.NewTabItem("Explore Camera", tabExplore),
+		)
+		tabs.OnSelected = func(ti *container.TabItem) {
+			if ti.Text == "Explore Camera" && len(supportedCameras) == 0 {
+				loadCameras()
+			}
+		}
+
+		return container.NewPadded(container.NewBorder(
+			container.NewVBox(makeHeading("Camera"), makeHairline()),
+			nil, nil, nil,
+			tabs,
 		))
 	}
 
@@ -388,12 +627,16 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	}
 
 	buildLogs := func() fyne.CanvasObject {
+		copyLogsBtn := widget.NewButton("Copy", func() {
+			w.Clipboard().SetContent(logsPlainText)
+			bus.Log("ui", levelInfo, "Logs copied to clipboard")
+		})
 		clearBtn := widget.NewButton("Clear", func() {
 			bus.ClearLogs()
 			refreshData()
 		})
-		header := container.NewHBox(makeHeading("Logs"), layout.NewSpacer(), clearBtn)
-		scroll := container.NewVScroll(logsText)
+		header := container.NewHBox(makeHeading("Logs"), layout.NewSpacer(), copyLogsBtn, clearBtn)
+		scroll := container.NewScroll(logsBox)
 		return container.NewPadded(container.NewBorder(
 			container.NewVBox(header, makeHairline()),
 			nil, nil, nil,
@@ -447,7 +690,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	updateNavActive := func(active guiPage) {
 		for p, b := range navButtons {
 			if p == active {
-				b.Importance = widget.MediumImportance
+				b.Importance = widget.HighImportance
 			} else {
 				b.Importance = widget.LowImportance
 			}
@@ -486,9 +729,17 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	dotWrap := container.NewGridWrap(fyne.NewSize(8, 8), dot)
 	statusFooter := container.NewHBox(dotWrap, makeMuted("Agent online"))
 
+	brandIcon := canvas.NewImageFromResource(appIconRes)
+	brandIcon.FillMode = canvas.ImageFillContain
+	brandIcon.SetMinSize(fyne.NewSize(24, 24))
+	brandTitle := canvas.NewText("Photobooth Agent", colorInk)
+	brandTitle.TextSize = 14
+	brandTitle.TextStyle = fyne.TextStyle{Bold: true}
+	brandHeader := container.NewHBox(brandIcon, brandTitle)
+
 	railContent := container.NewBorder(
 		container.NewVBox(
-			canvas.NewText("Photobooth", colorInk),
+			brandHeader,
 			makeHairline(),
 			navBtn("Dashboard", theme.HomeIcon(), pageDashboard),
 			navBtn("Camera", theme.MediaPhotoIcon(), pageCamera),

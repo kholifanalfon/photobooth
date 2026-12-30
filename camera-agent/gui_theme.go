@@ -20,6 +20,8 @@ var (
 	colorLive     = color.NRGBA{R: 0x2E, G: 0x8B, B: 0x57, A: 0xFF} // #2E8B57
 	colorWarnDot  = color.NRGBA{R: 0xC9, G: 0x97, B: 0x3E, A: 0xFF} // #C9973E
 	colorErrDot   = color.NRGBA{R: 0xC4, G: 0x5B, B: 0x5B, A: 0xFF} // #C45B5B
+	colorAccent   = color.NRGBA{R: 0xE1, G: 0x1D, B: 0x48, A: 0xFF} // #E11D48 (rose-600 from photobooth client)
+	colorSelect   = color.NRGBA{R: 0xF4, G: 0x3F, B: 0x5E, A: 0x70} // rose-500 semi-transparent selection
 )
 
 type darkroomTheme struct{}
@@ -33,11 +35,11 @@ func (d *darkroomTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) col
 	case theme.ColorNameButton:
 		return colorActive
 	case theme.ColorNameHover:
-		return color.NRGBA{R: 0x2E, G: 0x2D, B: 0x29, A: 0xFF}
+		return color.NRGBA{R: 0xE1, G: 0x1D, B: 0x48, A: 0x38}
 	case theme.ColorNamePressed:
 		return color.NRGBA{R: 0x36, G: 0x35, B: 0x30, A: 0xFF}
 	case theme.ColorNameFocus:
-		return colorHairline
+		return color.NRGBA{R: 0xF4, G: 0x3F, B: 0x5E, A: 0x99}
 	case theme.ColorNameDisabled:
 		return color.NRGBA{R: 0x52, G: 0x51, B: 0x4C, A: 0xFF}
 	case theme.ColorNameDisabledButton:
@@ -53,13 +55,13 @@ func (d *darkroomTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) col
 	case theme.ColorNameSeparator:
 		return colorHairline
 	case theme.ColorNamePrimary:
-		return colorInk
+		return colorAccent
 	case theme.ColorNameShadow:
 		return color.Transparent
 	case theme.ColorNameScrollBar:
 		return colorHairline
 	case theme.ColorNameSelection:
-		return colorActive
+		return colorSelect
 	case theme.ColorNameMenuBackground:
 		return colorRail
 	case theme.ColorNameOverlayBackground:
