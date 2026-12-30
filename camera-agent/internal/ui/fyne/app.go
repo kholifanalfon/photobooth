@@ -82,7 +82,12 @@ type appUI struct {
 // Run starts the Fyne desktop application shell and blocks until closed.
 func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus, cb Callbacks, initialPage Page) error {
 	a := app.NewWithID("id.photobooth.camera-agent")
-	a.Settings().SetTheme(&darkroomTheme{})
+	isLight := strings.ToLower(strings.TrimSpace(cfg.Theme)) != "dark"
+	if isLight {
+		cfg.Theme = "light"
+	}
+	applyPalette(isLight)
+	a.Settings().SetTheme(&darkroomTheme{light: isLight})
 	if len(appIconBytes) > 0 {
 		a.SetIcon(fyne.NewStaticResource("icon.png", appIconBytes))
 	}
@@ -214,6 +219,19 @@ func (u *appUI) setPage(p Page) {
 	u.content.Objects = []fyne.CanvasObject{view}
 	u.content.Refresh()
 	u.refreshData()
+}
+
+func (u *appUI) setTheme(mode string) {
+	mode = strings.ToLower(strings.TrimSpace(mode))
+	if mode != "dark" {
+		mode = "light"
+	}
+	u.cfg.Theme = mode
+	isLight := mode == "light"
+	applyPalette(isLight)
+	u.fyneApp.Settings().SetTheme(&darkroomTheme{light: isLight})
+	u.saveCfg()
+	u.setPage(u.activePage)
 }
 
 func (u *appUI) saveCfg() {

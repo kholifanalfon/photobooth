@@ -132,8 +132,23 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 		}, u.win)
 	})
 
+	themeRadio := widget.NewRadioGroup([]string{"light", "dark"}, func(val string) {
+		if val == "" || val == u.cfg.Theme {
+			return
+		}
+		u.setTheme(val)
+	})
+	themeRadio.Horizontal = true
+	if u.cfg.Theme == "dark" {
+		themeRadio.SetSelected("dark")
+	} else {
+		themeRadio.SetSelected("light")
+	}
+
 	leftCol := container.NewVBox(
 		makeMuted("Umum & Server"),
+		makeMuted("Tema Tampilan"),
+		themeRadio,
 		makeMuted("Home Dir (Folder Kerja Utama)"),
 		container.NewBorder(nil, nil, nil, browseHome, homeEntry),
 		makeMuted("Cloud Server URL"),

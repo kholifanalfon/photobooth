@@ -31,6 +31,7 @@ type Config struct {
 	PrintCA          string
 	PrintTLSInsecure bool
 	PrintDryRun      bool
+	Theme            string
 }
 
 // EnvOrDefault returns the trimmed value of the environment variable key, or fallback if empty.
@@ -85,6 +86,9 @@ func Apply(cfg *Config, p Persisted) {
 	if p.PrinterName != "" {
 		cfg.PrinterName = p.PrinterName
 	}
+	if p.Theme != "" {
+		cfg.Theme = strings.ToLower(strings.TrimSpace(p.Theme))
+	}
 }
 
 // ToPersisted converts runtime Config fields into the Persisted JSON representation.
@@ -107,6 +111,7 @@ func ToPersisted(cfg Config) Persisted {
 		EnablePrint: &enablePrint,
 		PrintDryRun: &printDryRun,
 		PrinterName: cfg.PrinterName,
+		Theme:       cfg.Theme,
 	}
 }
 

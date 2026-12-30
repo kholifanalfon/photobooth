@@ -9,24 +9,52 @@ import (
 	"fyne.io/fyne/v2/theme"
 )
 
-// Matte darkroom palette inspired by studio camera software (design #2).
+// Active palette colors updated when switching between light (default) and dark themes.
 var (
-	colorCanvas   = color.NRGBA{R: 0x14, G: 0x14, B: 0x13, A: 0xFF} // #141413
-	colorRail     = color.NRGBA{R: 0x1B, G: 0x1B, B: 0x19, A: 0xFF} // #1B1B19
-	colorActive   = color.NRGBA{R: 0x24, G: 0x24, B: 0x21, A: 0xFF} // #242421
-	colorHairline = color.NRGBA{R: 0x2A, G: 0x29, B: 0x26, A: 0xFF} // #2A2926
-	colorInk      = color.NRGBA{R: 0xE8, G: 0xE6, B: 0xE1, A: 0xFF} // #E8E6E1
-	colorStone    = color.NRGBA{R: 0x9A, G: 0x98, B: 0x91, A: 0xFF} // #9A9891
-	colorLive     = color.NRGBA{R: 0x2E, G: 0x8B, B: 0x57, A: 0xFF} // #2E8B57
-	colorWarnDot  = color.NRGBA{R: 0xC9, G: 0x97, B: 0x3E, A: 0xFF} // #C9973E
-	colorErrDot   = color.NRGBA{R: 0xC4, G: 0x5B, B: 0x5B, A: 0xFF} // #C45B5B
-	colorAccent   = color.NRGBA{R: 0xE1, G: 0x1D, B: 0x48, A: 0xFF} // #E11D48
-	colorSelect   = color.NRGBA{R: 0xF4, G: 0x3F, B: 0x5E, A: 0x70}
+	colorCanvas   = color.NRGBA{R: 0xF7, G: 0xF7, B: 0xF5, A: 0xFF}
+	colorRail     = color.NRGBA{R: 0xEE, G: 0xEE, B: 0xEA, A: 0xFF}
+	colorActive   = color.NRGBA{R: 0xE2, G: 0xE2, B: 0xDC, A: 0xFF}
+	colorHairline = color.NRGBA{R: 0xD4, G: 0xD4, B: 0xCE, A: 0xFF}
+	colorInk      = color.NRGBA{R: 0x18, G: 0x18, B: 0x16, A: 0xFF}
+	colorStone    = color.NRGBA{R: 0x62, G: 0x62, B: 0x5C, A: 0xFF}
+	colorLive     = color.NRGBA{R: 0x1E, G: 0x7A, B: 0x46, A: 0xFF}
+	colorWarnDot  = color.NRGBA{R: 0xB8, G: 0x7A, B: 0x1E, A: 0xFF}
+	colorErrDot   = color.NRGBA{R: 0xC4, G: 0x3E, B: 0x3E, A: 0xFF}
+	colorAccent   = color.NRGBA{R: 0xE1, G: 0x1D, B: 0x48, A: 0xFF}
+	colorSelect   = color.NRGBA{R: 0xF4, G: 0x3F, B: 0x5E, A: 0x40}
 )
 
-type darkroomTheme struct{}
+type darkroomTheme struct {
+	light bool
+}
 
 var _ fyne.Theme = (*darkroomTheme)(nil)
+
+func applyPalette(light bool) {
+	if light {
+		colorCanvas = color.NRGBA{R: 0xF7, G: 0xF7, B: 0xF5, A: 0xFF}
+		colorRail = color.NRGBA{R: 0xEE, G: 0xEE, B: 0xEA, A: 0xFF}
+		colorActive = color.NRGBA{R: 0xE2, G: 0xE2, B: 0xDC, A: 0xFF}
+		colorHairline = color.NRGBA{R: 0xD4, G: 0xD4, B: 0xCE, A: 0xFF}
+		colorInk = color.NRGBA{R: 0x18, G: 0x18, B: 0x16, A: 0xFF}
+		colorStone = color.NRGBA{R: 0x62, G: 0x62, B: 0x5C, A: 0xFF}
+		colorLive = color.NRGBA{R: 0x1E, G: 0x7A, B: 0x46, A: 0xFF}
+		colorWarnDot = color.NRGBA{R: 0xB8, G: 0x7A, B: 0x1E, A: 0xFF}
+		colorErrDot = color.NRGBA{R: 0xC4, G: 0x3E, B: 0x3E, A: 0xFF}
+		colorSelect = color.NRGBA{R: 0xF4, G: 0x3F, B: 0x5E, A: 0x40}
+		return
+	}
+	colorCanvas = color.NRGBA{R: 0x14, G: 0x14, B: 0x13, A: 0xFF}
+	colorRail = color.NRGBA{R: 0x1B, G: 0x1B, B: 0x19, A: 0xFF}
+	colorActive = color.NRGBA{R: 0x24, G: 0x24, B: 0x21, A: 0xFF}
+	colorHairline = color.NRGBA{R: 0x2A, G: 0x29, B: 0x26, A: 0xFF}
+	colorInk = color.NRGBA{R: 0xE8, G: 0xE6, B: 0xE1, A: 0xFF}
+	colorStone = color.NRGBA{R: 0x9A, G: 0x98, B: 0x91, A: 0xFF}
+	colorLive = color.NRGBA{R: 0x2E, G: 0x8B, B: 0x57, A: 0xFF}
+	colorWarnDot = color.NRGBA{R: 0xC9, G: 0x97, B: 0x3E, A: 0xFF}
+	colorErrDot = color.NRGBA{R: 0xC4, G: 0x5B, B: 0x5B, A: 0xFF}
+	colorSelect = color.NRGBA{R: 0xF4, G: 0x3F, B: 0x5E, A: 0x70}
+}
 
 func (d *darkroomTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) color.Color {
 	switch name {
@@ -35,13 +63,13 @@ func (d *darkroomTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) col
 	case theme.ColorNameButton:
 		return colorActive
 	case theme.ColorNameHover:
-		return color.NRGBA{R: 0xE1, G: 0x1D, B: 0x48, A: 0x38}
+		return color.NRGBA{R: 0xE1, G: 0x1D, B: 0x48, A: 0x28}
 	case theme.ColorNamePressed:
-		return color.NRGBA{R: 0x36, G: 0x35, B: 0x30, A: 0xFF}
+		return colorActive
 	case theme.ColorNameFocus:
 		return color.NRGBA{R: 0xF4, G: 0x3F, B: 0x5E, A: 0x99}
 	case theme.ColorNameDisabled:
-		return color.NRGBA{R: 0x52, G: 0x51, B: 0x4C, A: 0xFF}
+		return colorStone
 	case theme.ColorNameDisabledButton:
 		return colorRail
 	case theme.ColorNameForeground:
@@ -67,7 +95,11 @@ func (d *darkroomTheme) Color(name fyne.ThemeColorName, _ fyne.ThemeVariant) col
 	case theme.ColorNameOverlayBackground:
 		return colorActive
 	default:
-		return theme.DefaultTheme().Color(name, theme.VariantDark)
+		v := theme.VariantDark
+		if d.light {
+			v = theme.VariantLight
+		}
+		return theme.DefaultTheme().Color(name, v)
 	}
 }
 
