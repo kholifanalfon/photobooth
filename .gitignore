@@ -13,3 +13,4 @@ server/data_test/
 server/data/*.json
 data/app/*.json
 camera-agent/bin
+camera-agent/camera-agent

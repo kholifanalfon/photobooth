@@ -16,6 +16,7 @@ Aplikasi web photobooth interaktif modern dengan dukungan WebRTC camera feed mir
 - **Desain Frame & Palet Warna**: Pilihan layout dinamis dengan 6 tema warna (Pure White, Midnight Black, Soft Pastel Pink, Sky Breeze, Sage Mint, Vintage Cream).
 - **Distribusi QR Code & Cetak**: Generate QR code otomatis untuk unduh foto langsung ke ponsel, serta integrasi tombol print ke antrean spooler (dengan fallback native `window.print()`).
 - **Keamanan Data & Privasi (Ephemeral Security)**: Foto disimpan di memori volatil browser selama sesi aktif dan otomatis dibersihkan saat sesi di-reset atau dibatalkan.
+- **Camera Agent (`camera-agent/`)**: Pendamping desktop Go (Fyne GUI) untuk tethering kamera eksternal (Wi-Fi FTP / PTP/IP / Hybrid), live preview MJPEG, HTTPS/SSE lokal, dan silent auto-print via WebSocket (lihat [camera-agent/README.md](camera-agent/README.md)).
 
 ---
 
@@ -185,7 +186,32 @@ npm run test:server
 
 # Menjalankan test client saja
 npm run test:client
+
+# Menjalankan test camera-agent (Go)
+cd camera-agent && go test -race ./...
 ```
+
+---
+
+## 📸 Camera Agent (Opsional — Kamera Eksternal & Auto-Print)
+
+Untuk menghubungkan kamera DSLR/Mirrorless (FTP / PTP/IP / Hybrid) atau printer lokal via WebSocket, gunakan aplikasi Go di folder `camera-agent/`:
+
+```bash
+cd camera-agent
+
+# Build dengan Fyne desktop GUI
+go build -tags gui -o photobooth-agent ./cmd/photobooth-agent
+
+# Build headless (tanpa GUI)
+go build -o photobooth-agent ./cmd/photobooth-agent
+
+# Jalankan mode GUI atau headless
+./photobooth-agent
+./photobooth-agent -headless
+```
+
+Detail lengkap (termasuk `gphoto-daemon`, packaging, dan self-update) tersedia di [camera-agent/README.md](camera-agent/README.md).
 
 ---
 
@@ -216,6 +242,12 @@ photobooth/
 │   ├── src/                    # Routes, services, Express app & db singleton
 │   ├── uploads/                # Direktori penyimpanan sementara foto & QR
 │   └── test/                   # Test suites API REST, DB & health check
+├── camera-agent/               # Companion Go agent (Fyne GUI, tethering & auto-print)
+│   ├── cmd/photobooth-agent/   # Entrypoint CLI & lifecycle runtime
+│   ├── internal/               # config, events, camera, ftp, liveview, printer, server, updater, ui/fyne
+│   ├── gphoto-daemon/          # Daemon pendamping gphoto2
+│   ├── installer/              # Script packaging macOS/Windows/Linux
+│   └── README.md               # Dokumentasi build & arsitektur camera-agent
 └── docs/                       # Dokumentasi arsitektur, PRD & implementation plans
 ```
 

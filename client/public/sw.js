@@ -88,7 +88,11 @@ self.addEventListener('fetch', (event) => {
   // Service Workers cannot cache HTTP 206 Partial Content range requests and cause streaming aborts.
   if (
     url.pathname.match(/\.(mp4|webm|ogg|mov|m4v)$/i) ||
-    url.pathname.includes('/uploads/')
+    url.pathname.includes('/uploads/') ||
+    url.pathname.includes('/photos/') ||
+    (url.origin !== self.location.origin &&
+      !url.hostname.includes('fonts.googleapis.com') &&
+      !url.hostname.includes('fonts.gstatic.com'))
   ) {
     return;
   }
