@@ -142,6 +142,8 @@ func (d *daemon) connect(ip string) error {
 	d.cameraIP = ip
 	d.connected = true
 	d.lastError = ""
+	// Warm up the lazy gphoto2 --shell PTP/IP session so the first trigger is instant.
+	_, _ = io.WriteString(stdin, "summary\n")
 	log.Printf("[gphoto-daemon] session started (bin=%s args=%s)", bin, strings.Join(args, " "))
 
 	go streamLogs("stdout", stdout)
