@@ -298,15 +298,25 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 	})
 	autoDetectBtn.Importance = widget.HighImportance
 
+	leftTitle := makeHeading("Supported Camera (gphoto2)")
+	leftTitle.TextSize = 15
+	leftStatus := makeMuted("Memuat daftar kamera...")
+
 	// Load supported cameras list automatically without a button.
 	go func() {
 		res := camera.RunGphotoCommand(resolveGphoto(), "list-cameras", "--list-cameras")
 		if res.Err != nil || len(res.Cameras) == 0 {
+			fyne.Do(func() {
+				leftStatus.Text = "gphoto2 tidak tersedia / gagal memuat."
+				leftStatus.Refresh()
+			})
 			return
 		}
 		fyne.Do(func() {
 			allCameras = res.Cameras
 			applyFilter(filterEntry.Text)
+			leftStatus.Text = fmt.Sprintf("%d kamera ditemukan", len(allCameras))
+			leftStatus.Refresh()
 			if selectedCamera != "" {
 				selectCameraInList(selectedCamera)
 			}
@@ -314,13 +324,19 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 	}()
 
 	topBar := container.NewBorder(nil, nil, nil, autoDetectBtn, filterEntry)
+	leftHeader := container.NewVBox(
+		container.NewHBox(leftTitle, layout.NewSpacer()),
+		leftStatus,
+		makeHairline(),
+	)
+	leftListPane := container.NewBorder(leftHeader, nil, nil, nil, camList)
 	detailHeader := container.NewVBox(
 		container.NewHBox(detailTitle, layout.NewSpacer(), testConnBtn, testCapBtn),
 		detailStatus,
 		makeHairline(),
 	)
 	rightDetail := container.NewBorder(detailHeader, nil, nil, nil, detailOutput)
-	split := container.NewHSplit(camList, rightDetail)
+	split := container.NewHSplit(leftListPane, rightDetail)
 	split.SetOffset(0.38)
 
 	exploreTab := container.NewBorder(topBar, nil, nil, nil, split)
