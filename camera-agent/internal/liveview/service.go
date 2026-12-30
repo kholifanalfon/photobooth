@@ -160,7 +160,11 @@ func (s *Service) HandleLiveView(w http.ResponseWriter, r *http.Request) {
 	}
 
 	curMode := strings.ToLower(strings.TrimSpace(info.Mode))
-	if source == "sim" || curMode == "ftp" || ip == "" || ip == "127.0.0.1" || ip == "localhost" {
+	useGphoto := curMode != "ftp" && ip != "" && info.ProfileModel != "Direct MJPEG"
+	if ip == "127.0.0.1" || ip == "localhost" {
+		useGphoto = useGphoto && info.ProfileModel == "Canon EOS 70D"
+	}
+	if source == "direct" || !useGphoto {
 		fps := info.PreviewFPS
 		if fps <= 0 {
 			fps = 30

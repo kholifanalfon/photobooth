@@ -29,6 +29,16 @@ type SimProfile struct {
 // SimProfiles is the read-only catalog of simulated camera profiles.
 var SimProfiles = []SimProfile{
 	{
+		ID:              "direct-mjpeg",
+		Manufacturer:    "Photobooth",
+		Model:           "Direct MJPEG",
+		FriendlyName:    "Direct MJPEG (No gphoto2)",
+		FirmwareVersion: "1.0.0-sim",
+		SingleSession:   false,
+		SupportsPreview: true,
+		PreviewFPS:      30,
+	},
+	{
 		ID:              "canon-70d",
 		Manufacturer:    "Canon Inc.",
 		Model:           "Canon EOS 70D",
@@ -86,6 +96,10 @@ const (
 	ptpOpOpenSession         uint16 = 0x1002
 	ptpOpCloseSession        uint16 = 0x1003
 	ptpOpInitiateCapture     uint16 = 0x100E
+	ptpOpCanonSetPropEx      uint16 = 0x9110
+	ptpOpCanonSetRemoteMode  uint16 = 0x9114
+	ptpOpCanonSetEventMode   uint16 = 0x9115
+	ptpOpCanonGetEvent       uint16 = 0x9116
 	ptpOpCanonGetViewFinder  uint16 = 0x9153
 	ptpRespOK                uint16 = 0x2001
 )
@@ -323,6 +337,23 @@ func (s *PTPIPSim) handleConn(conn net.Conn, connID uint32) {
 					return
 				}
 			case 0x1004:
+				data := make([]byte, 4)
+				start := make([]byte, 12)
+				binary.LittleEndian.PutUint32(start[0:4], txID)
+				binary.LittleEndian.PutUint64(start[4:12], uint64(len(data)))
+				if err := writePTPIPPacket(conn, ptpipStartData, start); err != nil {
+					return
+				}
+				chunk := make([]byte, 4+len(data))
+				binary.LittleEndian.PutUint32(chunk[0:4], txID)
+				copy(chunk[4:], data)
+				if err := writePTPIPPacket(conn, ptpipEndData, chunk); err != nil {
+					return
+				}
+			case ptpOpCanonSetRemoteMode, ptpOpCanonSetEventMode, ptpOpCanonSetPropEx:
+				// Respond OK for Canon EOS liveview setup opcodes.
+			case ptpOpCanonGetEvent:
+				// Return empty Canon EOS event queue (uint32 count = 0).
 				data := make([]byte, 4)
 				start := make([]byte, 12)
 				binary.LittleEndian.PutUint32(start[0:4], txID)
