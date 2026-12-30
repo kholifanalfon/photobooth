@@ -403,6 +403,10 @@ func (s *PTPIPSim) handleConn(conn net.Conn, connID uint32) {
 				if s.onCapture != nil {
 					go s.onCapture()
 				}
+			default:
+				if s.bus != nil {
+					s.bus.Log("ptpip", events.LevelWarn, fmt.Sprintf("unhandled opcode 0x%04X (tx=%d)", opcode, txID))
+				}
 			}
 			resp := make([]byte, 6)
 			binary.LittleEndian.PutUint16(resp[0:2], ptpRespOK)
