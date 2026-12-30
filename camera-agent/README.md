@@ -1,23 +1,46 @@
-# Photobooth `camera-agent` (Go Single Binary)
+# Photobooth Camera Agent
 
-Watches a local folder (`./tether-inbox/`) fed by **Sony Wi-Fi FTP**, **gPhoto2**, or **Sony Imaging Edge Desktop** and drives Dual-Path Capture:
-
-1. Immediately fires `POST /api/camera/trigger` so the iPad/browser captures an instant `<video>` preview.
-2. Waits until the incoming JPEG stabilizes, then uploads the full-resolution file to `POST /api/camera/upload` so the browser upgrades the temporary preview to HD.
+Local companion agent for camera tethering (FTP / PTP/IP / Hybrid), live preview, HTTPS/SSE event relay, and silent printing.
 
 ## Build
-```bash
-go build -o camera-agent .
-```
 
-### Cross-Compile
 ```bash
-GOOS=windows GOARCH=amd64 go build -o camera-agent.exe .
-GOOS=darwin  GOARCH=arm64 go build -o camera-agent-mac-arm64 .
-GOOS=linux   GOARCH=amd64 go build -o camera-agent-linux .
+cd camera-agent
+
+# With Fyne desktop GUI (requires CGO + platform GUI deps)
+go build -tags gui -o photobooth-agent ./cmd/photobooth-agent
+
+# Headless / no-GUI build
+go build -o photobooth-agent ./cmd/photobooth-agent
+
+# Companion gphoto2 daemon
+go build -o photobooth-gphoto-daemon ./gphoto-daemon
 ```
 
 ## Run
-```bash
-./camera-agent -server=https://your-photobooth-domain.com -key=YOUR_CAMERA_AGENT_KEY -event=EVENT_ID -watch=./tether-inbox
-```
+
+- **GUI mode (default when built with `-tags gui`):**
+  ```bash
+  ./photobooth-agent
+  ```
+- **Headless mode:**
+  ```bash
+  ./photobooth-agent -headless
+  ```
+- **Self-update:**
+  ```bash
+  ./photobooth-agent -update
+  ```
+
+## Architecture
+
+- `cmd/photobooth-agent`: CLI entrypoint and in-process service lifecycle runtime
+- `internal/config`: Runtime config, `config.json` persistence, merge precedence, path resolution
+- `internal/events`: Event bus, ring-buffer logs, and `LogWriter`
+- `internal/camera`: `gphoto2` wrapper, `ModeState`, `Backend` strategies (`ftp`, `ptpip`, `hybrid`), `PTPIPSim`, and directory `Watcher`
+- `internal/ftp`: Passive-mode Wi-Fi camera FTP server (`:2121`)
+- `internal/liveview`: Frame hub, WebSocket/HTTP push, and MJPEG stream handler
+- `internal/printer`: OS printer backends (`cups`, `windows`, `dryrun`), `SimStore`, and WebSocket auto-print `Agent`
+- `internal/server`: HTTP/HTTPS server, `SSEHub`, TLS self-signed cert generator, and route handlers
+- `internal/updater`: GitHub Releases self-updater and platform `ReexecSelf`
+- `internal/ui/fyne`: Fyne desktop GUI (darkroom theme) and `!gui` fallback stub

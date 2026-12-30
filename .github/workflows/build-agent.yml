@@ -55,7 +55,7 @@ jobs:
           CGO_ENABLED: "1"
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
-        run: go build -tags gui -ldflags "-H=windowsgui" -o dist/${{ matrix.output }} .
+        run: go build -tags gui -ldflags "-H=windowsgui" -o dist/${{ matrix.output }} ./cmd/photobooth-agent
 
       - name: Build photobooth-agent with Fyne GUI
         if: matrix.os != 'windows'
@@ -63,7 +63,7 @@ jobs:
           CGO_ENABLED: "1"
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
-        run: go build -tags gui -o dist/${{ matrix.output }} .
+        run: go build -tags gui -o dist/${{ matrix.output }} ./cmd/photobooth-agent
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

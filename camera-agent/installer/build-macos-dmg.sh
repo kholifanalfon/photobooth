@@ -43,12 +43,12 @@ fi
 
 if [ -f "$SCRIPT_DIR/AppIcon.icns" ]; then
   cp "$SCRIPT_DIR/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
-elif [ -f "$ROOT_DIR/icon.png" ] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+elif [ -f "$ROOT_DIR/internal/ui/fyne/icon.png" ] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
   ICONSET="$DIST_DIR/AppIcon.iconset"
   rm -rf "$ICONSET"
   mkdir -p "$ICONSET"
   for sz in 16 32 128 256 512; do
-    sips -z "$sz" "$sz" "$ROOT_DIR/icon.png" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+    sips -z "$sz" "$sz" "$ROOT_DIR/internal/ui/fyne/icon.png" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
   done
   cp "$ICONSET/icon_32x32.png" "$ICONSET/icon_16x16@2x.png"
   cp "$ICONSET/icon_512x512.png" "$ICONSET/icon_256x256@2x.png"

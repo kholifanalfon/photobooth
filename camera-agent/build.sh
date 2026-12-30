@@ -11,10 +11,10 @@ build_agent() {
   local output="$3"
   if { [ "$target_os" = "$HOST_OS" ] && [ "$target_arch" = "$HOST_ARCH" ]; } || [ "${CGO_ENABLED:-0}" = "1" ]; then
     echo "  -> $output (GUI enabled)"
-    GOOS="$target_os" GOARCH="$target_arch" go build -tags gui -o "$output" .
+    GOOS="$target_os" GOARCH="$target_arch" go build -tags gui -o "$output" ./cmd/photobooth-agent
   else
     echo "  -> $output (cross-compile without CGO; no GUI — use GitHub Actions for native GUI build)"
-    GOOS="$target_os" GOARCH="$target_arch" go build -o "$output" .
+    GOOS="$target_os" GOARCH="$target_arch" go build -o "$output" ./cmd/photobooth-agent
   fi
 }
 
