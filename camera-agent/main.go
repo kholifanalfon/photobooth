@@ -1184,7 +1184,10 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		// 2. If PTP/IP or Hybrid mode, fire gphoto2 asynchronously
 		dispatched := false
 		if (mode == "ptpip" || mode == "hybrid") && cameraIP != "" {
-			gphotoPath, _ := resolveGphoto2Path()
+			gphotoPath := strings.TrimSpace(cfg.Gphoto2Path)
+			if gphotoPath == "" {
+				gphotoPath, _ = resolveGphoto2Path()
+			}
 			if gphotoPath == "" {
 				log.Printf("[camera] gphoto2 not found for %s trigger (ip=%s)", mode, cameraIP)
 				hub.broadcast("camera-error", map[string]any{
