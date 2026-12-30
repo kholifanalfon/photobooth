@@ -79,13 +79,6 @@ func (s *Server) handleTriggerCamera(w http.ResponseWriter, r *http.Request) {
 		shotID = strings.TrimSpace(body.ShotID)
 	}
 
-	if s.hub != nil {
-		s.hub.Broadcast("remote-shutter", map[string]any{
-			"shotId": shotID,
-			"source": "web",
-		})
-	}
-
 	backend := s.camera
 	if backend == nil {
 		mode := s.cfg.CameraMode
@@ -116,6 +109,12 @@ func (s *Server) handleTriggerCamera(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
 		return
+	}
+	if !dispatched && s.hub != nil {
+		s.hub.Broadcast("remote-shutter", map[string]any{
+			"shotId": shotID,
+			"source": "web",
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "shotId": shotID, "dispatched": dispatched})
 }
