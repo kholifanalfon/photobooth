@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -52,7 +53,13 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 		status.Refresh()
 	})
 
-	applyBtn := widget.NewButton("Apply & Restart", func() {
+	var applyBtn *widget.Button
+	applyBtn = widget.NewButton("Apply & Restart", func() {
+		applyBtn.Disable()
+		applyBtn.SetText("Restarting...")
+		status.Text = "Menyimpan & merestart service..."
+		status.Refresh()
+
 		oldHome := strings.TrimSpace(u.cfg.HomeDir)
 		newHome := strings.TrimSpace(homeEntry.Text)
 		if newHome != "" && newHome != oldHome {
@@ -76,11 +83,23 @@ func (u *appUI) buildSettingsPage() fyne.CanvasObject {
 		u.cfg.SimPort = strings.TrimSpace(portEntry.Text)
 		u.cfg.Gphoto2Path = strings.TrimSpace(gphotoEntry.Text)
 		u.saveCfg()
-		if u.cb.OnApplyRestart != nil {
-			u.cb.OnApplyRestart(*u.cfg)
-		}
-		status.Text = "Konfigurasi diterapkan & service di-restart."
-		status.Refresh()
+		updated := *u.cfg
+
+		go func() {
+			if u.cb.OnApplyRestart != nil {
+				u.cb.OnApplyRestart(updated)
+			}
+			fyne.Do(func() {
+				applyBtn.SetText("Applied ✓")
+				status.Text = "Konfigurasi diterapkan & service di-restart."
+				status.Refresh()
+			})
+			time.Sleep(1500 * time.Millisecond)
+			fyne.Do(func() {
+				applyBtn.SetText("Apply & Restart")
+				applyBtn.Enable()
+			})
+		}()
 	})
 	applyBtn.Importance = widget.HighImportance
 
