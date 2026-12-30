@@ -108,9 +108,11 @@ func main() {
 	}
 
 	cfg := config.Merge(defaults, persisted, flagValues, setFlags)
-	if err := config.ResolvePaths(&cfg); err != nil {
-		fmt.Fprintf(os.Stderr, "Gagal menyiapkan folder kerja: %v\n", err)
-		os.Exit(1)
+	if !*useGUI || strings.TrimSpace(cfg.HomeDir) != "" {
+		if err := config.ResolvePaths(&cfg); err != nil {
+			fmt.Fprintf(os.Stderr, "Gagal menyiapkan folder kerja: %v\n", err)
+			os.Exit(1)
+		}
 	}
 
 	localIP := server.GetLocalIP()
@@ -129,9 +131,19 @@ func main() {
 		log.SetOutput(events.LogWriter{Bus: bus})
 		cb := fyneui.Callbacks{
 			OnApplyRestart: func(updated config.Config) {
+				if err := config.ResolvePaths(&updated); err != nil {
+					bus.Log("cfg", events.LevelError, fmt.Sprintf("gagal menyiapkan folder kerja: %v", err))
+					return
+				}
+				cfg = updated
 				rt.Restart(updated)
 			},
 			OnHomeDirSaved: func(updated config.Config) {
+				if err := config.ResolvePaths(&updated); err != nil {
+					bus.Log("cfg", events.LevelError, fmt.Sprintf("gagal menyiapkan folder kerja: %v", err))
+					return
+				}
+				cfg = updated
 				rt.Restart(updated)
 			},
 			OnRelaunch:         updater.ReexecSelf,

@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"fmt"
 	"image/color"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -273,6 +274,15 @@ func (u *appUI) showHomeDirModal(onSaved func()) {
 			return
 		}
 		u.cfg.HomeDir = dir
+		if u.cfg.WatchDir == "" || u.cfg.WatchDir == "./tether-inbox" {
+			u.cfg.WatchDir = filepath.Join(dir, "tether-inbox")
+		}
+		if u.cfg.TLSCert == "" || u.cfg.TLSCert == "./cert.pem" {
+			u.cfg.TLSCert = filepath.Join(dir, "cert.pem")
+		}
+		if u.cfg.TLSKey == "" || u.cfg.TLSKey == "./key.pem" {
+			u.cfg.TLSKey = filepath.Join(dir, "key.pem")
+		}
 		u.saveCfg()
 		if u.cb.OnHomeDirSaved != nil {
 			u.cb.OnHomeDirSaved(*u.cfg)
