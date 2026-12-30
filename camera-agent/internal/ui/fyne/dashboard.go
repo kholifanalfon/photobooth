@@ -206,7 +206,7 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 		makeMuted("Endpoint Lokal"),
 		endpoints,
 	)
-	mainGrid := container.NewGridWithColumns(2, container.NewPadded(leftCol), container.NewPadded(rightCol))
+	mainGrid := container.NewGridWithColumns(2, leftCol, rightCol)
 
 	u.activityBox = container.NewVBox()
 	activityScroll := container.NewVScroll(container.NewPadded(u.activityBox))

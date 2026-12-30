@@ -134,10 +134,10 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 	railItems = append(railItems, layout.NewSpacer(), makeHairline(), container.NewPadded(versionFooter))
 
 	railBG := canvas.NewRectangle(colorRail)
+	railBG.SetMinSize(fyne.NewSize(196, 0))
 	rail := container.NewStack(railBG, container.NewVBox(railItems...))
-	railWrap := container.NewGridWrap(fyne.NewSize(196, 680), rail)
 
-	root := container.NewBorder(nil, nil, railWrap, nil, container.NewPadded(u.content))
+	root := container.NewBorder(nil, nil, rail, nil, container.NewPadded(u.content))
 	w.SetContent(root)
 
 	w.SetOnClosed(func() {
