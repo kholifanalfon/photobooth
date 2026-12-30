@@ -114,8 +114,8 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		_ = prev
 	}
 
-	// Helper to render a single colored log row (timestamp muted, level colored, message crisp)
-	makeLogRow := func(e LogEntry) fyne.CanvasObject {
+	// Helper to render a single colored log row (compact=true for narrow Dashboard Activity, nowrap).
+	makeLogRow := func(e LogEntry, compact bool) fyne.CanvasObject {
 		lvlText := "INFO   "
 		lvlColor := colorLive
 		switch e.Level {
@@ -126,7 +126,12 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			lvlText = "ERROR  "
 			lvlColor = colorAccent
 		}
-		ts := canvas.NewText("["+e.Time.Format("2006-01-02 15:04:05")+"]", colorStone)
+
+		timeFmt := "2006-01-02 15:04:05"
+		if compact {
+			timeFmt = "15:04:05"
+		}
+		ts := canvas.NewText("["+e.Time.Format(timeFmt)+"]", colorStone)
 		ts.TextStyle = fyne.TextStyle{Monospace: true}
 		ts.TextSize = 12
 
@@ -134,11 +139,18 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		lv.TextStyle = fyne.TextStyle{Bold: true, Monospace: true}
 		lv.TextSize = 12
 
+		if compact {
+			msg := canvas.NewText(fmt.Sprintf("[%s] %s", e.Tag, e.Message), colorInk)
+			msg.TextStyle = fyne.TextStyle{Monospace: true}
+			msg.TextSize = 12
+			return container.NewHBox(ts, lv, msg)
+		}
+
 		msg := widget.NewLabel(fmt.Sprintf("[%s] %s", e.Tag, e.Message))
 		msg.Wrapping = fyne.TextWrapWord
 		msg.TextStyle = fyne.TextStyle{Monospace: true}
-
-		return container.NewBorder(nil, nil, container.NewHBox(ts, lv), nil, msg)
+		leftMeta := container.NewVBox(container.NewHBox(ts, lv))
+		return container.NewBorder(nil, nil, leftMeta, nil, msg)
 	}
 
 	// Live colored log containers updated from EventBus
@@ -166,7 +178,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			actObjs = append(actObjs, empty)
 		} else {
 			for i := len(entries) - 1; i >= start; i-- {
-				actObjs = append(actObjs, makeLogRow(entries[i]))
+				actObjs = append(actObjs, makeLogRow(entries[i], true))
 			}
 		}
 		activityBox.Objects = actObjs
@@ -176,7 +188,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		logObjs := make([]fyne.CanvasObject, 0, len(entries))
 		plainLines := make([]string, 0, len(entries))
 		for _, e := range entries {
-			logObjs = append(logObjs, makeLogRow(e))
+			logObjs = append(logObjs, makeLogRow(e, false))
 			plainLines = append(plainLines, formatLogEntry(e))
 		}
 		logsPlainText = strings.Join(plainLines, "\n")
@@ -384,7 +396,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			makeHairline(),
 			makeMuted("Activity"),
 		)
-		right := container.NewBorder(rightTop, nil, nil, nil, container.NewVScroll(activityBox))
+		right := container.NewBorder(rightTop, nil, nil, nil, container.NewScroll(activityBox))
 
 		return container.NewPadded(container.NewHSplit(left, right))
 	}
