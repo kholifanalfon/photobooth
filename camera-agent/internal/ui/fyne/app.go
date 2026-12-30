@@ -88,7 +88,7 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 	}
 
 	w := a.NewWindow("Photobooth Camera Agent")
-	w.Resize(fyne.NewSize(1040, 680))
+	w.Resize(fyne.NewSize(1180, 740))
 
 	u := &appUI{
 		cfg:     cfg,

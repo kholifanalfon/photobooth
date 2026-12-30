@@ -209,8 +209,8 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 	mainGrid := container.NewGridWithColumns(2, leftCol, rightCol)
 
 	u.activityBox = container.NewVBox()
-	activityScroll := container.NewVScroll(container.NewPadded(u.activityBox))
-	activityScroll.SetMinSize(fyne.NewSize(400, 140))
+	activityScroll := container.NewScroll(container.NewPadded(u.activityBox))
+	activityScroll.SetMinSize(fyne.NewSize(200, 140))
 
 	makeStatCard := func(label string, val *canvas.Text) fyne.CanvasObject {
 		val.TextSize = 18
