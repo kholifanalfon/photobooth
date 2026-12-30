@@ -1096,30 +1096,6 @@ export default function PreviewResult({
                 Sesuaikan filter atau posisi foto sebelum cetak &amp; unduh.
               </p>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                onClick={handleSaveSession}
-                disabled={isUploading || !compositeUrl}
-                type="button"
-                className={`whitespace-nowrap py-1.5 px-3 font-semibold rounded-lg shadow-xs flex items-center justify-center gap-1.5 text-xs transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98 ${
-                  showSavedBadge
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                    : 'bg-white hover:bg-slate-50 text-slate-800 border border-slate-300'
-                }`}
-              >
-                {isUploading ? <Loader2 size={13} className="animate-spin" /> : null}
-                <span>{isUploading ? 'Menyimpan...' : showSavedBadge ? 'Tersimpan ✓' : 'Simpan'}</span>
-              </button>
-              <button
-                onClick={() => setIsResetOpen(true)}
-                type="button"
-                className="whitespace-nowrap py-1.5 px-2.5 bg-white hover:bg-slate-50 text-slate-700 font-semibold rounded-lg border border-slate-300 shadow-xs flex items-center justify-center gap-1 text-xs transition-colors cursor-pointer active:scale-98"
-              >
-                <RefreshCcw size={13} className="text-slate-500 shrink-0" />
-                <span className="hidden sm:inline">Mulai Sesi Baru</span>
-                <span className="sm:hidden">Baru</span>
-              </button>
-            </div>
           </div>
 
           <div
@@ -1533,8 +1509,8 @@ export default function PreviewResult({
 
         {/* RIGHT DOCKED SIDEBAR: 2 Tabs (Filters / Crop) + Inline Actions */}
         <div className="w-full md:w-[280px] max-h-[42dvh] md:max-h-none shrink-0 bg-white border-t md:border-t-0 md:border-l border-slate-200/90 flex flex-col md:h-full overflow-hidden shadow-[0_-4px_20px_rgba(15,23,42,0.04)] md:shadow-none">
-          {/* 2 Main Tabs */}
-          <div className="grid grid-cols-2 gap-1 p-2 border-b border-slate-200/80 bg-slate-50/70 shrink-0">
+          {/* 2 Main Tabs (Mobile only; desktop shows Filters + Crop stacked) */}
+          <div className="grid md:hidden grid-cols-2 gap-1 p-2 border-b border-slate-200/80 bg-slate-50/70 shrink-0">
             <button
               type="button"
               onClick={() => setActiveStudioTab('filters')}
@@ -1561,14 +1537,18 @@ export default function PreviewResult({
             </button>
           </div>
 
-          <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3">
-          {activeStudioTab === 'filters' && Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 flex flex-col gap-3">
+          {Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
             const currentGroup = PHOTO_FILTER_GROUPS.includes(activeFilterGroup) ? activeFilterGroup : PHOTO_FILTER_GROUPS[0];
             const groupPresets = PHOTO_FILTER_PRESETS.filter((p) => p.group === currentGroup);
             return (
-              <div className="w-full shrink-0 space-y-2.5">
-                {/* Group Sub-tabs (Horizontal Scroll) */}
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <div className={`w-full shrink-0 space-y-2.5 ${activeStudioTab === 'filters' ? 'block' : 'hidden md:block'}`}>
+                <div className="hidden md:flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <Sparkles size={13} className="text-rose-500" />
+                  <span>Filters</span>
+                </div>
+                {/* Mobile: Group Sub-tabs (Horizontal Scroll) */}
+                <div className="flex md:hidden items-center gap-1.5 overflow-x-auto custom-scrollbar pb-1">
                   {PHOTO_FILTER_GROUPS.map((group) => {
                     const isActiveGroup = group === currentGroup;
                     return (
@@ -1588,8 +1568,8 @@ export default function PreviewResult({
                   })}
                 </div>
 
-                {/* Horizontal Scroll Filter List */}
-                <div className="flex items-start gap-2.5 overflow-x-auto pb-2 pt-0.5 px-0.5">
+                {/* Mobile: Horizontal Scroll Filter List */}
+                <div className="flex md:hidden items-start gap-2.5 overflow-x-auto custom-scrollbar pb-2 pt-0.5 px-0.5">
                   {groupPresets.map((preset) => {
                     const isActive = selectedFilter === preset.id;
                     return (
@@ -1627,42 +1607,104 @@ export default function PreviewResult({
                     );
                   })}
                 </div>
+
+                {/* Desktop: All Groups stacked vertically, 2-column grid per group */}
+                <div className="hidden md:flex md:flex-col md:gap-4 md:overflow-y-auto custom-scrollbar md:max-h-[50vh] md:pr-1">
+                  {PHOTO_FILTER_GROUPS.map((group) => {
+                    const presets = PHOTO_FILTER_PRESETS.filter((p) => p.group === group);
+                    if (presets.length === 0) return null;
+                    return (
+                      <div key={group} className="space-y-2">
+                        <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-xs py-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          {group}
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {presets.map((preset) => {
+                            const isActive = selectedFilter === preset.id;
+                            return (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedFilter(preset.id);
+                                  setQrCodeDataUri(null);
+                                }}
+                                className="group flex flex-col items-center gap-1.5 w-full cursor-pointer"
+                              >
+                                <div className={`w-full aspect-square rounded-xl overflow-hidden transition-all ${
+                                  isActive
+                                    ? 'ring-2 ring-rose-500 ring-offset-2 shadow-sm'
+                                    : 'border border-slate-200 group-hover:border-slate-300'
+                                }`}>
+                                  {staticFilterThumb ? (
+                                    <img
+                                      src={staticFilterThumb}
+                                      alt={preset.label}
+                                      className="w-full h-full object-cover"
+                                      style={{ filter: preset.ctxFilter }}
+                                    />
+                                  ) : (
+                                    <div className="w-full h-full bg-gradient-to-br from-slate-200 to-slate-400" />
+                                  )}
+                                </div>
+                                <span className={`text-[10px] font-semibold leading-tight text-center truncate w-full ${
+                                  isActive ? 'text-rose-600' : 'text-slate-600'
+                                }`}>
+                                  {preset.label}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             );
           })()}
 
-        {/* Fullscreen Crop Modal with Backdrop */}
-        {activeStudioTab === 'crop' && isCropEditorOpen && Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
+        {/* Crop Editor: Fullscreen modal on mobile, inline section below Filters on desktop */}
+        {Array.isArray(orderedPhotos) && orderedPhotos.length > 0 && (() => {
+          const isMobileCropOpen = activeStudioTab === 'crop' && isCropEditorOpen;
           const hasActiveSlot = activeCropSlot !== null && activeCropSlot >= 0 && activeCropSlot < orderedPhotos.length;
           const safeSlotIdx = hasActiveSlot ? activeCropSlot : 0;
           const currentTransform = slotTransforms[safeSlotIdx] || { offsetX: 0, offsetY: 0, zoom: 1 };
           const activePhotoUrl = orderedPhotos[safeSlotIdx];
           return (
             <div
-              role="dialog"
-              aria-modal="true"
+              role={isMobileCropOpen ? 'dialog' : undefined}
+              aria-modal={isMobileCropOpen ? 'true' : undefined}
               aria-label="Atur Crop dan Posisi Foto"
-              onClick={() => setActiveStudioTab('filters')}
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4"
+              onClick={() => isMobileCropOpen && setActiveStudioTab('filters')}
+              className={
+                isMobileCropOpen
+                  ? 'fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 md:static md:inset-auto md:z-auto md:block md:bg-transparent md:backdrop-blur-none md:p-0 md:border-t md:border-slate-200/80 md:pt-3'
+                  : 'hidden md:block md:border-t md:border-slate-200/80 md:pt-3'
+              }
             >
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-2xl h-[92dvh] sm:h-auto sm:max-h-[90dvh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+                className={
+                  isMobileCropOpen
+                    ? 'w-full max-w-2xl h-[92dvh] sm:h-auto sm:max-h-[90dvh] bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col overflow-hidden md:max-w-none md:h-auto md:max-h-none md:border-0 md:rounded-none md:shadow-none md:overflow-visible'
+                    : 'flex flex-col'
+                }
               >
-                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50 shrink-0">
-                  <div className="flex items-center gap-2">
-                    <ArrowLeftRight size={15} className="text-rose-600" />
-                    <h3 className="text-sm font-bold text-slate-900">Atur Crop &amp; Posisi Foto</h3>
+                <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50 shrink-0 md:px-0 md:py-0 md:pb-2 md:border-b-0 md:bg-transparent">
+                  <div className="flex items-center gap-1.5">
+                    <ArrowLeftRight size={13} className="text-rose-500" />
+                    <h3 className="text-sm md:text-xs font-bold text-slate-900">Atur Crop &amp; Posisi Foto</h3>
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveStudioTab('filters')}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+                    className="md:hidden px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
                   >
                     Selesai
                   </button>
                 </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                <div className="flex-1 overflow-y-auto p-4 md:p-0 md:overflow-visible space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {orderedPhotos.map((_, sIdx) => (
@@ -1975,6 +2017,20 @@ export default function PreviewResult({
               </div>
             )}
 
+            <button
+              onClick={handleSaveSession}
+              disabled={isUploading || !compositeUrl}
+              type="button"
+              className={`w-full whitespace-nowrap py-2.5 px-3 font-semibold rounded-xl shadow-xs flex items-center justify-center gap-1.5 text-xs sm:text-sm transition-all cursor-pointer disabled:cursor-not-allowed active:scale-98 ${
+                showSavedBadge
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  : 'bg-white hover:bg-slate-50 text-slate-800 border border-slate-300'
+              }`}
+            >
+              {isUploading ? <Loader2 size={14} className="animate-spin" /> : null}
+              <span>{isUploading ? 'Menyimpan...' : showSavedBadge ? 'Tersimpan ✓' : 'Simpan'}</span>
+            </button>
+
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={handlePrintButtonClick}
@@ -2002,6 +2058,15 @@ export default function PreviewResult({
                 <span>Download (QR)</span>
               </button>
             </div>
+
+            <button
+              onClick={() => setIsResetOpen(true)}
+              type="button"
+              className="w-full whitespace-nowrap py-2 px-3 bg-white hover:bg-slate-50 text-slate-700 font-semibold rounded-xl border border-slate-300 shadow-xs flex items-center justify-center gap-1.5 text-xs transition-colors cursor-pointer active:scale-98"
+            >
+              <RefreshCcw size={13} className="text-slate-500 shrink-0" />
+              <span>Mulai Sesi Baru</span>
+            </button>
           </div>
         </div>
       </div>
