@@ -1505,11 +1505,10 @@ func main() {
 	})
 	client := &http.Client{Timeout: 30 * time.Second}
 	bus := newEventBus()
+	seen := make(map[string]bool)
+	var mu sync.Mutex
 
 	runWatcher := func(activeCfg Config, startServers bool) {
-		seen := make(map[string]bool)
-		var mu sync.Mutex
-
 		if startServers {
 			go startMinimalFTPServer(activeCfg, localIP)
 			go startSimulatorServer(activeCfg, localIP, hub, seen, &mu, client, bus)
@@ -1643,8 +1642,6 @@ func main() {
 		}
 
 		var startOnce sync.Once
-		seen := make(map[string]bool)
-		var mu sync.Mutex
 		go startSimulatorServer(cfg, localIP, hub, seen, &mu, client, bus)
 
 		onStart := func(selected *Config) {
