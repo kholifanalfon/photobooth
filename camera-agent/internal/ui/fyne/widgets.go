@@ -34,7 +34,7 @@ func setSelectableText(e *widget.Entry, text string) {
 }
 
 func formatLogEntry(entry events.LogEntry) string {
-	return fmt.Sprintf("%s [%s] %s", entry.Time.Format("15:04:05"), entry.Tag, entry.Message)
+	return entry.FormatPlain()
 }
 
 func logLevelColor(level events.Level) color.Color {
@@ -49,11 +49,22 @@ func logLevelColor(level events.Level) color.Color {
 }
 
 func makeLogRow(entry events.LogEntry) fyne.CanvasObject {
-	ts := canvas.NewText(entry.Time.Format("15:04:05"), colorStone)
+	ts := canvas.NewText(entry.Time.Format("2006-01-02 15:04:05.000"), colorStone)
 	ts.TextSize = 11
 	ts.TextStyle = fyne.TextStyle{Monospace: true}
 
-	tag := canvas.NewText(fmt.Sprintf("[%s]", entry.Tag), colorAccent)
+	lvlColor := colorLive
+	switch entry.Level {
+	case events.LevelError:
+		lvlColor = colorErrDot
+	case events.LevelWarn:
+		lvlColor = colorWarnDot
+	}
+	lvl := canvas.NewText(fmt.Sprintf("%-5s", entry.Level.Label()), lvlColor)
+	lvl.TextSize = 11
+	lvl.TextStyle = fyne.TextStyle{Monospace: true, Bold: true}
+
+	tag := canvas.NewText(fmt.Sprintf("[%-6s]", entry.Tag), colorAccent)
 	tag.TextSize = 11
 	tag.TextStyle = fyne.TextStyle{Monospace: true, Bold: true}
 
@@ -61,7 +72,7 @@ func makeLogRow(entry events.LogEntry) fyne.CanvasObject {
 	msg.TextSize = 12
 	msg.TextStyle = fyne.TextStyle{Monospace: true}
 
-	return container.NewHBox(ts, tag, msg)
+	return container.NewHBox(ts, lvl, tag, msg)
 }
 
 func makeMuted(text string) *canvas.Text {
