@@ -15,6 +15,9 @@ go build -o photobooth-agent ./cmd/photobooth-agent
 
 # Companion gphoto2 daemon
 go build -o photobooth-gphoto-daemon ./gphoto-daemon
+
+# Build all release binaries into dist/ (Windows, macOS arm64/amd64, Linux + gphoto-daemon)
+./build.sh
 ```
 
 ## Run
