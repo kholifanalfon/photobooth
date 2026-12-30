@@ -6,6 +6,8 @@ import (
 	_ "embed"
 	"fmt"
 	"net"
+	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"time"
@@ -645,10 +647,62 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	}
 
 	buildSettings := func() fyne.CanvasObject {
-		scheme := "HTTP"
-		if cfg.UseHTTPS {
-			scheme = "HTTPS"
+		serverText := cfg.ServerURL
+		if serverText == "" {
+			serverText = "Local only"
 		}
+
+		httpsCheck := widget.NewCheck("Use HTTPS (aktif setelah restart)", func(checked bool) {
+			cfg.UseHTTPS = checked
+			bus.Log("settings", levelInfo, fmt.Sprintf("HTTPS set to %v (restart to apply)", checked))
+		})
+		httpsCheck.SetChecked(cfg.UseHTTPS)
+
+		portEntry := widget.NewEntry()
+		portEntry.SetPlaceHolder("8088")
+		portEntry.SetText(cfg.SimPort)
+		portEntry.OnChanged = func(val string) {
+			cfg.SimPort = strings.TrimSpace(val)
+		}
+
+		certEntry := widget.NewEntry()
+		certEntry.SetPlaceHolder("./cert.pem")
+		certEntry.SetText(cfg.TLSCert)
+		certEntry.OnChanged = func(val string) {
+			cfg.TLSCert = strings.TrimSpace(val)
+		}
+		browseCertBtn := widget.NewButton("Browse...", func() {
+			dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
+				if err != nil || r == nil {
+					return
+				}
+				path := r.URI().Path()
+				r.Close()
+				cfg.TLSCert = path
+				certEntry.SetText(path)
+				bus.Log("settings", levelInfo, fmt.Sprintf("TLS cert set to %s (restart to apply)", path))
+			}, w).Show()
+		})
+
+		keyEntry := widget.NewEntry()
+		keyEntry.SetPlaceHolder("./key.pem")
+		keyEntry.SetText(cfg.TLSKey)
+		keyEntry.OnChanged = func(val string) {
+			cfg.TLSKey = strings.TrimSpace(val)
+		}
+		browseKeyBtn := widget.NewButton("Browse...", func() {
+			dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
+				if err != nil || r == nil {
+					return
+				}
+				path := r.URI().Path()
+				r.Close()
+				cfg.TLSKey = path
+				keyEntry.SetText(path)
+				bus.Log("settings", levelInfo, fmt.Sprintf("TLS key set to %s (restart to apply)", path))
+			}, w).Show()
+		})
+
 		updateStatus := widget.NewLabel(fmt.Sprintf("Release channel: %s", releaseTag))
 		updateStatus.Wrapping = fyne.TextWrapWord
 
@@ -671,17 +725,76 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			}()
 		})
 
-		return container.NewPadded(container.NewVBox(
+		applyRestartBtn := widget.NewButton("Apply & Restart App", func() {
+			cfg.UseHTTPS = httpsCheck.Checked
+			cfg.SimPort = strings.TrimSpace(portEntry.Text)
+			cfg.TLSCert = strings.TrimSpace(certEntry.Text)
+			cfg.TLSKey = strings.TrimSpace(keyEntry.Text)
+
+			exe, err := os.Executable()
+			if err != nil {
+				bus.Log("settings", levelError, fmt.Sprintf("gagal deteksi executable untuk restart: %v", err))
+				return
+			}
+			args := []string{
+				"-gui=true",
+				fmt.Sprintf("-https=%v", cfg.UseHTTPS),
+				"-sim-port", cfg.SimPort,
+				"-cert", cfg.TLSCert,
+				"-key-file", cfg.TLSKey,
+				"-watch", cfg.WatchDir,
+				"-camera-mode", cfg.CameraMode,
+			}
+			if cfg.CameraIP != "" {
+				args = append(args, "-camera-ip", cfg.CameraIP)
+			}
+			if cfg.EnablePrint {
+				args = append(args, "-print")
+			}
+			if cfg.PrintDryRun {
+				args = append(args, "-print-dry-run")
+			}
+			if cfg.PrinterName != "" {
+				args = append(args, "-printer", cfg.PrinterName)
+			}
+			if cfg.ServerURL != "" {
+				args = append(args, "-server", cfg.ServerURL)
+			}
+
+			cmd := exec.Command(exe, args...)
+			if err := cmd.Start(); err != nil {
+				bus.Log("settings", levelError, fmt.Sprintf("gagal restart app: %v", err))
+				return
+			}
+			a.Quit()
+		})
+		applyRestartBtn.Importance = widget.HighImportance
+
+		body := container.NewVBox(
 			makeHeading("Settings"),
 			makeHairline(),
-			makeLedgerRow("Server URL", cfg.ServerURL, fmt.Sprintf("Event: %s", cfg.EventID)),
-			makeLedgerRow("Simulator", fmt.Sprintf("%s · %s:%s", scheme, localIP, cfg.SimPort), fmt.Sprintf("Cert: %s", cfg.TLSCert)),
+			makeLedgerRow("Server URL", serverText, fmt.Sprintf("Event: %s", cfg.EventID)),
 			makeLedgerRow("Watch folder", cfg.WatchDir, fmt.Sprintf("Poll interval: %s", cfg.PollInterval)),
+			makeHairline(),
+			makeMuted("Simulator & TLS (klik Apply & Restart App agar langsung berlaku)"),
+			httpsCheck,
+			container.NewVBox(makeMuted("Simulator Port"), portEntry),
+			container.NewVBox(
+				makeMuted("TLS Cert (.pem)"),
+				container.NewBorder(nil, nil, nil, browseCertBtn, certEntry),
+			),
+			container.NewVBox(
+				makeMuted("TLS Key (.pem)"),
+				container.NewBorder(nil, nil, nil, browseKeyBtn, keyEntry),
+			),
+			container.NewHBox(applyRestartBtn),
 			makeHairline(),
 			makeMuted("Update"),
 			updateStatus,
 			container.NewHBox(updateBtn),
-		))
+		)
+
+		return container.NewPadded(container.NewVScroll(body))
 	}
 
 	content := container.NewStack(buildDashboard())

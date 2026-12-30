@@ -34,7 +34,7 @@ FILES=(
   "$DIST_DIR/Photobooth-amd64.deb"
 )
 
-for pkg in "$DIST_DIR"/*.pkg; do
+for pkg in "$DIST_DIR"/*.pkg "$DIST_DIR"/*.dmg; do
   [ -f "$pkg" ] && FILES+=("$pkg")
 done
 

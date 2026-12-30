@@ -1511,13 +1511,33 @@ func main() {
 			}
 		}
 
+		lastWatchDir := activeCfg.WatchDir
+		lastDirErr := ""
 		for {
-			entries, err := os.ReadDir(activeCfg.WatchDir)
+			currentDir := strings.TrimSpace(cfg.WatchDir)
+			if currentDir == "" {
+				currentDir = activeCfg.WatchDir
+			}
+			if currentDir != lastWatchDir {
+				log.Printf("[camera-agent] watch folder changed: %s", currentDir)
+				lastWatchDir = currentDir
+				lastDirErr = ""
+			}
+			entries, err := os.ReadDir(currentDir)
 			if err != nil {
-				log.Printf("[camera-agent] read dir error: %v", err)
+				errMsg := err.Error()
+				if errMsg != lastDirErr {
+					log.Printf("[camera-agent] read dir error: %v (waiting for valid watch folder)", err)
+					lastDirErr = errMsg
+				}
 				time.Sleep(activeCfg.PollInterval)
 				continue
 			}
+			if lastDirErr != "" {
+				log.Printf("[camera-agent] watch folder ready: %s", currentDir)
+				lastDirErr = ""
+			}
+			activeCfg.WatchDir = currentDir
 
 			for _, e := range entries {
 				name := e.Name()
