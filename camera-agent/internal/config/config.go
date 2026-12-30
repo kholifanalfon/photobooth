@@ -168,9 +168,20 @@ func Merge(defaults Config, persisted Persisted, flagValues Config, setFlags map
 	return out
 }
 
-// ResolvePaths ensures WatchDir exists (falling back to ~/Pictures/Photobooth-Inbox if needed)
-// and resolves default cert/key paths relative to WatchDir's parent directory.
+// ResolvePaths ensures WatchDir exists (deriving default relative paths from HomeDir when set,
+// or falling back to ~/Pictures/Photobooth-Inbox if needed) and resolves default cert/key paths.
 func ResolvePaths(cfg *Config) error {
+	if cfg.HomeDir != "" {
+		if cfg.WatchDir == "" || cfg.WatchDir == "./tether-inbox" || cfg.WatchDir == "tether-inbox" {
+			cfg.WatchDir = filepath.Join(cfg.HomeDir, "tether-inbox")
+		}
+		if cfg.TLSCert == "" || cfg.TLSCert == "./cert.pem" || cfg.TLSCert == "cert.pem" {
+			cfg.TLSCert = filepath.Join(cfg.HomeDir, "cert.pem")
+		}
+		if cfg.TLSKey == "" || cfg.TLSKey == "./key.pem" || cfg.TLSKey == "key.pem" {
+			cfg.TLSKey = filepath.Join(cfg.HomeDir, "key.pem")
+		}
+	}
 	if cfg.WatchDir == "" {
 		cfg.WatchDir = "./tether-inbox"
 	}
@@ -185,10 +196,10 @@ func ResolvePaths(cfg *Config) error {
 		}
 		cfg.WatchDir = fallback
 	}
-	if cfg.TLSCert == "./cert.pem" {
+	if cfg.TLSCert == "./cert.pem" || cfg.TLSCert == "cert.pem" {
 		cfg.TLSCert = filepath.Join(filepath.Dir(cfg.WatchDir), "cert.pem")
 	}
-	if cfg.TLSKey == "./key.pem" {
+	if cfg.TLSKey == "./key.pem" || cfg.TLSKey == "key.pem" {
 		cfg.TLSKey = filepath.Join(filepath.Dir(cfg.WatchDir), "key.pem")
 	}
 	return nil
