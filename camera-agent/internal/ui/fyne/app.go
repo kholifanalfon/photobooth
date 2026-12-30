@@ -22,6 +22,7 @@ import (
 	"photobooth-camera-agent/internal/camera"
 	"photobooth-camera-agent/internal/config"
 	"photobooth-camera-agent/internal/events"
+	"photobooth-camera-agent/internal/updater"
 )
 
 //go:embed icon.png
@@ -65,7 +66,10 @@ type appUI struct {
 
 	content       *fyne.Container
 	navBtns       map[Page]*widget.Button
-	statsSummary  *canvas.Text
+	statShots     *canvas.Text
+	statUploaded  *canvas.Text
+	statFailed    *canvas.Text
+	statPrinted   *canvas.Text
 	activityBox   *fyne.Container
 	logsBox       *fyne.Container
 	logsPlainText *widget.Entry
@@ -98,7 +102,7 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 	}
 
 	u.content = container.NewStack()
-	u.statsSummary = makeMuted("0 shot · 0 up · 0 err · 0 cetak")
+	versionFooter := makeMuted(strings.TrimPrefix(updater.ReleaseTag, "photobooth-agent-"))
 
 	brand := canvas.NewText("PHOTOBOOTH AGENT", colorInk)
 	brand.TextSize = 12
@@ -127,7 +131,7 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 		u.navBtns[p] = btn
 		railItems = append(railItems, btn)
 	}
-	railItems = append(railItems, layout.NewSpacer(), makeHairline(), container.NewPadded(u.statsSummary))
+	railItems = append(railItems, layout.NewSpacer(), makeHairline(), container.NewPadded(versionFooter))
 
 	railBG := canvas.NewRectangle(colorRail)
 	rail := container.NewStack(railBG, container.NewVBox(railItems...))
@@ -218,9 +222,21 @@ func (u *appUI) refreshData() {
 		return
 	}
 	logs, stats := u.bus.Snapshot()
-	if u.statsSummary != nil {
-		u.statsSummary.Text = fmt.Sprintf("%d shot · %d up · %d err · %d cetak", stats.Shots, stats.Uploaded, stats.Failed, stats.Printed)
-		u.statsSummary.Refresh()
+	if u.statShots != nil {
+		u.statShots.Text = fmt.Sprintf("%d", stats.Shots)
+		u.statShots.Refresh()
+	}
+	if u.statUploaded != nil {
+		u.statUploaded.Text = fmt.Sprintf("%d", stats.Uploaded)
+		u.statUploaded.Refresh()
+	}
+	if u.statFailed != nil {
+		u.statFailed.Text = fmt.Sprintf("%d", stats.Failed)
+		u.statFailed.Refresh()
+	}
+	if u.statPrinted != nil {
+		u.statPrinted.Text = fmt.Sprintf("%d", stats.Printed)
+		u.statPrinted.Refresh()
 	}
 
 	if u.activityBox != nil {

@@ -212,9 +212,31 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 	activityScroll := container.NewVScroll(container.NewPadded(u.activityBox))
 	activityScroll.SetMinSize(fyne.NewSize(400, 140))
 
+	makeStatCard := func(label string, val *canvas.Text) fyne.CanvasObject {
+		val.TextSize = 18
+		val.TextStyle = fyne.TextStyle{Bold: true, Monospace: true}
+		lbl := canvas.NewText(label, colorStone)
+		lbl.TextSize = 11
+		return container.NewStack(
+			canvas.NewRectangle(colorRail),
+			container.NewPadded(container.NewVBox(lbl, val)),
+		)
+	}
+	u.statShots = canvas.NewText("0", colorInk)
+	u.statUploaded = canvas.NewText("0", colorLive)
+	u.statFailed = canvas.NewText("0", colorErrDot)
+	u.statPrinted = canvas.NewText("0", colorInk)
+	statsStrip := container.NewGridWithColumns(4,
+		makeStatCard("Shots", u.statShots),
+		makeStatCard("Uploaded", u.statUploaded),
+		makeStatCard("Failed", u.statFailed),
+		makeStatCard("Printed", u.statPrinted),
+	)
+
 	body := container.NewVBox(
 		container.NewHBox(makeHeading("Dashboard"), layout.NewSpacer(), simBtn),
 		makeHairline(),
+		statsStrip,
 		mainGrid,
 		makeHairline(),
 		makeMuted("Aktivitas Terbaru"),
