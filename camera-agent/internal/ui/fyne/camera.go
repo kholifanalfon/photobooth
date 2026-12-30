@@ -60,6 +60,53 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 	})
 
 	saveStatus := makeMuted("")
+	var testIPBtn *widget.Button
+	testIPBtn = widget.NewButton("Uji Koneksi", func() {
+		ip := strings.TrimSpace(ipEntry.Text)
+		if ip == "" {
+			saveStatus.Text = "Isi IP Kamera terlebih dahulu."
+			saveStatus.Refresh()
+			return
+		}
+		gp := strings.TrimSpace(u.cfg.Gphoto2Path)
+		if gp == "" {
+			gp, _ = camera.ResolveGphoto2Path()
+		}
+		if gp == "" {
+			saveStatus.Text = "gphoto2 tidak ditemukan."
+			saveStatus.Refresh()
+			return
+		}
+		testIPBtn.Disable()
+		testIPBtn.SetText("Menguji...")
+		saveStatus.Text = "Menguji koneksi ke " + ip + "..."
+		saveStatus.Refresh()
+
+		go func() {
+			res := camera.RunGphotoCommand(gp, "summary", "--port=ptpip:"+ip, "--summary")
+			if res.Err != nil {
+				fyne.Do(func() {
+					saveStatus.Text = "Gagal terhubung ke " + ip
+					saveStatus.Refresh()
+					testIPBtn.SetText("Uji Koneksi")
+					testIPBtn.Enable()
+				})
+				return
+			}
+			daemonErr := camera.EnsureGphotoDaemon(ip)
+			fyne.Do(func() {
+				if daemonErr != nil {
+					saveStatus.Text = fmt.Sprintf("Terhubung, gagal start daemon: %v", daemonErr)
+				} else {
+					saveStatus.Text = "Terhubung — daemon aktif."
+				}
+				saveStatus.Refresh()
+				testIPBtn.SetText("Uji Koneksi")
+				testIPBtn.Enable()
+			})
+		}()
+	})
+
 	saveCamBtn := widget.NewButton("Simpan Kamera", func() {
 		u.cfg.CameraIP = strings.TrimSpace(ipEntry.Text)
 		newDir := strings.TrimSpace(watchEntry.Text)
@@ -94,7 +141,7 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		modeHint,
 		makeHairline(),
 		makeMuted("IP Kamera (PTP/IP)"),
-		ipEntry,
+		container.NewBorder(nil, nil, nil, testIPBtn, ipEntry),
 		makeMuted("Watch Dir (Inbox Foto)"),
 		container.NewBorder(nil, nil, nil, watchBrowse, watchEntry),
 		container.NewHBox(layout.NewSpacer(), saveStatus, saveCamBtn),
