@@ -26,7 +26,7 @@ func main() {
 	}
 	initConsole()
 
-	serverURL := flag.String("server", config.EnvOrDefault("SERVER_URL", "https://photobooth-3e1s.onrender.com"), "Cloud server URL")
+	serverURL := flag.String("server", config.EnvOrDefault("SERVER_URL", ""), "Cloud server URL")
 	agentKey := flag.String("key", config.EnvOrDefault("CAMERA_AGENT_KEY", ""), "Shared agent API key")
 	eventID := flag.String("event", config.EnvOrDefault("EVENT_ID", ""), "Target event ID")
 	watchDir := flag.String("watch", config.EnvOrDefault("WATCH_DIR", "./tether-inbox"), "Directory to watch for photos")
@@ -63,7 +63,7 @@ func main() {
 	}
 
 	defaults := config.Config{
-		ServerURL:      config.EnvOrDefault("SERVER_URL", "https://photobooth-3e1s.onrender.com"),
+		ServerURL:      config.EnvOrDefault("SERVER_URL", ""),
 		AgentKey:       config.EnvOrDefault("CAMERA_AGENT_KEY", ""),
 		EventID:        config.EnvOrDefault("EVENT_ID", ""),
 		WatchDir:       config.EnvOrDefault("WATCH_DIR", "./tether-inbox"),
