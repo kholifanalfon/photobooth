@@ -364,6 +364,7 @@ func runInteractiveTUI(cfg *Config) {
 type Config struct {
 	ServerURL        string
 	HomeDir          string
+	Gphoto2Path      string
 	AgentKey         string
 	EventID          string
 	WatchDir         string

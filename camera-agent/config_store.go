@@ -8,6 +8,7 @@ import (
 
 type persistedConfig struct {
 	HomeDir     string `json:"homeDir,omitempty"`
+	Gphoto2Path string `json:"gphoto2Path,omitempty"`
 	ServerURL   string `json:"serverUrl,omitempty"`
 	EventID     string `json:"eventId,omitempty"`
 	WatchDir    string `json:"watchDir,omitempty"`
@@ -45,6 +46,9 @@ func loadPersistedConfig(cfg *Config) error {
 	}
 	if p.HomeDir != "" {
 		cfg.HomeDir = p.HomeDir
+	}
+	if p.Gphoto2Path != "" {
+		cfg.Gphoto2Path = p.Gphoto2Path
 	}
 	if p.ServerURL != "" {
 		cfg.ServerURL = p.ServerURL
@@ -98,6 +102,7 @@ func savePersistedConfig(cfg *Config) error {
 	printDryRun := cfg.PrintDryRun
 	p := persistedConfig{
 		HomeDir:     cfg.HomeDir,
+		Gphoto2Path: cfg.Gphoto2Path,
 		ServerURL:   cfg.ServerURL,
 		EventID:     cfg.EventID,
 		WatchDir:    cfg.WatchDir,

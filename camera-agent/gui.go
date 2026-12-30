@@ -326,7 +326,10 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	}
 
 	buildCamera := func() fyne.CanvasObject {
-		gphotoPath, _ := resolveGphoto2Path()
+		gphotoPath := strings.TrimSpace(cfg.Gphoto2Path)
+		if gphotoPath == "" {
+			gphotoPath, _ = resolveGphoto2Path()
+		}
 		gphotoStatus := makeMuted(fmt.Sprintf("gphoto2: %s", gphotoPath))
 		if gphotoPath == "" {
 			gphotoStatus = makeMuted("gphoto2: tidak ditemukan di bin/ atau PATH")
@@ -456,8 +459,32 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			bus.Log("ui", levelInfo, "Camera connection log copied")
 		})
 
+		simProfileLabels := make([]string, 0, len(simCameraProfiles))
+		simProfileIDByLabel := make(map[string]string, len(simCameraProfiles))
+		activeLabel := ""
+		activeProf := getActiveSimProfile()
+		for _, p := range simCameraProfiles {
+			lbl := fmt.Sprintf("%s (%s)", p.Model, p.Manufacturer)
+			simProfileLabels = append(simProfileLabels, lbl)
+			simProfileIDByLabel[lbl] = p.ID
+			if p.ID == activeProf.ID {
+				activeLabel = lbl
+			}
+		}
+		simProfileSelect := widget.NewSelect(simProfileLabels, func(lbl string) {
+			if id, ok := simProfileIDByLabel[lbl]; ok {
+				if p, changed := setActiveSimProfile(id); changed {
+					bus.Log("ptpip-sim", levelInfo, fmt.Sprintf("Simulator model switched to %s (%s)", p.Model, p.ID))
+				}
+			}
+		})
+		if activeLabel != "" {
+			simProfileSelect.SetSelected(activeLabel)
+		}
+
 		configTop := container.NewVBox(
 			container.NewVBox(makeMuted("Camera mode"), modeRadio),
+			container.NewVBox(makeMuted("Simulator camera model (PTP/IP & /camera-sim)"), simProfileSelect),
 			container.NewVBox(
 				makeMuted("Camera IP (Wi-Fi PTP/IP)"),
 				container.NewBorder(nil, nil, nil, testConnBtn, ipEntry),
@@ -760,7 +787,29 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 				path := uri.Path()
 				cfg.WatchDir = path
 				watchSettingsEntry.SetText(path)
+				saveCfg()
 				bus.Log("settings", levelInfo, fmt.Sprintf("Watch folder changed to %s", path))
+			}, w).Show()
+		})
+
+		gphotoEntry := widget.NewEntry()
+		gphotoEntry.SetPlaceHolder("/usr/bin/gphoto2 (kosongkan untuk auto-detect)")
+		gphotoEntry.SetText(cfg.Gphoto2Path)
+		gphotoEntry.OnChanged = func(val string) {
+			cfg.Gphoto2Path = strings.TrimSpace(val)
+			saveCfg()
+		}
+		browseGphotoBtn := widget.NewButton("Browse...", func() {
+			dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
+				if err != nil || r == nil {
+					return
+				}
+				path := r.URI().Path()
+				r.Close()
+				cfg.Gphoto2Path = path
+				gphotoEntry.SetText(path)
+				saveCfg()
+				bus.Log("settings", levelInfo, fmt.Sprintf("gphoto2 path set to %s", path))
 			}, w).Show()
 		})
 
@@ -846,6 +895,10 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			container.NewVBox(
 				makeMuted(fmt.Sprintf("Watch folder (poll: %s)", cfg.PollInterval)),
 				container.NewBorder(nil, nil, nil, browseWatchSettingsBtn, watchSettingsEntry),
+			),
+			container.NewVBox(
+				makeMuted("gphoto2 binary path"),
+				container.NewBorder(nil, nil, nil, browseGphotoBtn, gphotoEntry),
 			),
 			makeHairline(),
 			makeMuted("Simulator & TLS"),
