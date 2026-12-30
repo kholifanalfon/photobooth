@@ -42,6 +42,15 @@ func runGUI(cfg *Config, localIP string, bus *EventBus, onStart func(*Config), o
 }
 
 func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Config), onSimTest func(), initialPage guiPage) error {
+	if err := loadPersistedConfig(cfg); err == nil {
+		bus.Log("config", levelInfo, "Loaded saved configuration")
+	}
+	saveCfg := func() {
+		if err := savePersistedConfig(cfg); err != nil {
+			bus.Log("config", levelWarn, fmt.Sprintf("Failed to save config: %v", err))
+		}
+	}
+
 	a := app.NewWithID("com.photobooth.agent")
 	a.Settings().SetTheme(&darkroomTheme{})
 
@@ -328,6 +337,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 				return
 			}
 			cfg.CameraMode = val
+			saveCfg()
 			bus.Log("camera", levelInfo, fmt.Sprintf("Camera mode changed to %s", val))
 		})
 		modeRadio.Horizontal = true
@@ -342,6 +352,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		ipEntry.SetText(cfg.CameraIP)
 		ipEntry.OnChanged = func(val string) {
 			cfg.CameraIP = strings.TrimSpace(val)
+			saveCfg()
 		}
 
 		watchEntry := widget.NewEntry()
@@ -349,6 +360,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		watchEntry.SetText(cfg.WatchDir)
 		watchEntry.OnChanged = func(val string) {
 			cfg.WatchDir = strings.TrimSpace(val)
+			saveCfg()
 		}
 		browseWatchBtn := widget.NewButton("Browse...", func() {
 			dialog.NewFolderOpen(func(uri fyne.ListableURI, err error) {
@@ -595,6 +607,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 
 		enableCheck := widget.NewCheck("Enable Printer Agent (auto-print Direct LAN / SSE)", func(checked bool) {
 			cfg.EnablePrint = checked
+			saveCfg()
 			updateStatus()
 			if checked {
 				bus.Log("printer", levelInfo, "Printer agent enabled (Direct LAN / SSE)")
@@ -606,6 +619,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 
 		dryRunCheck := widget.NewCheck("Dry run (simulasi cetak tanpa mengirim ke printer fisik)", func(checked bool) {
 			cfg.PrintDryRun = checked
+			saveCfg()
 			updateStatus()
 		})
 		dryRunCheck.SetChecked(cfg.PrintDryRun)
@@ -615,6 +629,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		printerEntry.SetText(cfg.PrinterName)
 		printerEntry.OnChanged = func(val string) {
 			cfg.PrinterName = strings.TrimSpace(val)
+			saveCfg()
 		}
 
 		return container.NewPadded(container.NewVBox(
@@ -654,6 +669,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 
 		httpsCheck := widget.NewCheck("Use HTTPS (aktif setelah restart)", func(checked bool) {
 			cfg.UseHTTPS = checked
+			saveCfg()
 			bus.Log("settings", levelInfo, fmt.Sprintf("HTTPS set to %v (restart to apply)", checked))
 		})
 		httpsCheck.SetChecked(cfg.UseHTTPS)
@@ -663,6 +679,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		portEntry.SetText(cfg.SimPort)
 		portEntry.OnChanged = func(val string) {
 			cfg.SimPort = strings.TrimSpace(val)
+			saveCfg()
 		}
 
 		certEntry := widget.NewEntry()
@@ -670,6 +687,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		certEntry.SetText(cfg.TLSCert)
 		certEntry.OnChanged = func(val string) {
 			cfg.TLSCert = strings.TrimSpace(val)
+			saveCfg()
 		}
 		browseCertBtn := widget.NewButton("Browse...", func() {
 			dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
@@ -689,6 +707,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		keyEntry.SetText(cfg.TLSKey)
 		keyEntry.OnChanged = func(val string) {
 			cfg.TLSKey = strings.TrimSpace(val)
+			saveCfg()
 		}
 		browseKeyBtn := widget.NewButton("Browse...", func() {
 			dialog.NewFileOpen(func(r fyne.URIReadCloser, err error) {
@@ -730,6 +749,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		watchSettingsEntry.SetText(cfg.WatchDir)
 		watchSettingsEntry.OnChanged = func(val string) {
 			cfg.WatchDir = strings.TrimSpace(val)
+			saveCfg()
 		}
 		browseWatchSettingsBtn := widget.NewButton("Browse...", func() {
 			dialog.NewFolderOpen(func(uri fyne.ListableURI, err error) {
@@ -763,6 +783,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			}
 			cfg.TLSCert = certPath
 			cfg.TLSKey = keyPath
+			saveCfg()
 			certEntry.SetText(certPath)
 			keyEntry.SetText(keyPath)
 			certStatus.Text = "Cert baru berhasil dibuat. Klik Apply & Restart untuk memakai."
@@ -776,6 +797,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			cfg.TLSCert = strings.TrimSpace(certEntry.Text)
 			cfg.TLSKey = strings.TrimSpace(keyEntry.Text)
 			cfg.WatchDir = strings.TrimSpace(watchSettingsEntry.Text)
+			saveCfg()
 
 			exe, err := os.Executable()
 			if err != nil {
