@@ -90,7 +90,7 @@ func (d *darkroomTheme) Size(name fyne.ThemeSizeName) float32 {
 	case theme.SizeNamePadding:
 		return 8
 	case theme.SizeNameInnerPadding:
-		return 10
+		return 6
 	case theme.SizeNameSeparatorThickness:
 		return 1
 	case theme.SizeNameInputRadius:

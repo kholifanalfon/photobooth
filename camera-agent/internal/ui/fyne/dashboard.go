@@ -18,6 +18,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -78,10 +79,20 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 		makeEndpointRow("FTP Credentials", "photobooth / 1234"),
 	)
 
-	simBtn := widget.NewButton("Test Shutter (Sim)", func() {
+	var simBtn *widget.Button
+	simBtn = widget.NewButtonWithIcon("Test Shutter", theme.MediaRecordIcon(), func() {
 		if u.cb.OnSimTest != nil {
 			u.cb.OnSimTest()
 		}
+		simBtn.SetText("Triggered")
+		simBtn.Disable()
+		go func() {
+			time.Sleep(800 * time.Millisecond)
+			fyne.Do(func() {
+				simBtn.SetText("Test Shutter")
+				simBtn.Enable()
+			})
+		}()
 	})
 	simBtn.Importance = widget.HighImportance
 
