@@ -4,11 +4,12 @@ set -euo pipefail
 mkdir -p dist
 rm -f dist/camera-agent-*
 HOST_OS="$(go env GOOS)"
+HOST_ARCH="$(go env GOARCH)"
 build_agent() {
   local target_os="$1"
   local target_arch="$2"
   local output="$3"
-  if [ "$target_os" = "$HOST_OS" ] || [ "${CGO_ENABLED:-0}" = "1" ]; then
+  if { [ "$target_os" = "$HOST_OS" ] && [ "$target_arch" = "$HOST_ARCH" ]; } || [ "${CGO_ENABLED:-0}" = "1" ]; then
     echo "  -> $output (GUI enabled)"
     GOOS="$target_os" GOARCH="$target_arch" go build -tags gui -o "$output" .
   else
