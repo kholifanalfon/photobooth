@@ -81,8 +81,8 @@ func RunSelfUpdate() error {
 	}
 
 	assetName := ExpectedAssetName()
-	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", githubRepoSlug, ReleaseTag)
-	fmt.Printf("Mengecek update dari %s (%s)...\n", ReleaseTag, assetName)
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", githubRepoSlug)
+	fmt.Printf("Mengecek update terbaru (%s)...\n", assetName)
 
 	client := &http.Client{Timeout: 2 * time.Minute}
 	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
