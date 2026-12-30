@@ -211,8 +211,11 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 							saveStatus.Text = "Terhubung — daemon aktif."
 						}
 						saveStatus.Refresh()
-						refreshDaemon()
 					})
+					if err == nil {
+						time.Sleep(350 * time.Millisecond)
+					}
+					refreshDaemon()
 				}()
 			})
 			forgotBtn := widget.NewButton("Forgot", func() {
