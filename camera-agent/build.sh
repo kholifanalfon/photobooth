@@ -117,15 +117,23 @@ if [ "$WITH_INSTALLER" -eq 1 ]; then
     if command -v dpkg-deb >/dev/null 2>&1; then
       ./installer/build-linux-deb.sh
     else
-      echo "  [skip] dpkg-deb not found; run ./installer/build-linux-deb.sh on Linux."
+      echo "  [skip] Linux .deb: 'dpkg-deb' not found. Install it (e.g. 'sudo apt-get install dpkg') or run on Linux."
     fi
   fi
   if [ "$TARGET_OS" = "all" ] || [ "$TARGET_OS" = "macos" ]; then
-    if [ "$HOST_OS" = "darwin" ]; then
-      ./installer/build-macos-dmg.sh
-      ./installer/build-macos-pkg.sh
+    if [ "$HOST_OS" != "darwin" ]; then
+      echo "  [skip] macOS .dmg/.pkg: must be built on macOS (current host: $HOST_OS)."
     else
-      echo "  [skip] macOS installers (.dmg/.pkg) must be built on macOS."
+      if command -v hdiutil >/dev/null 2>&1; then
+        ./installer/build-macos-dmg.sh
+      else
+        echo "  [skip] macOS .dmg: 'hdiutil' not found."
+      fi
+      if command -v pkgbuild >/dev/null 2>&1; then
+        ./installer/build-macos-pkg.sh
+      else
+        echo "  [skip] macOS .pkg: 'pkgbuild' not found. Install Xcode Command Line Tools ('xcode-select --install')."
+      fi
     fi
   fi
   if [ "$TARGET_OS" = "all" ] || [ "$TARGET_OS" = "windows" ]; then
@@ -134,7 +142,8 @@ if [ "$WITH_INSTALLER" -eq 1 ]; then
     elif command -v makensis >/dev/null 2>&1; then
       makensis installer/photobooth.nsi
     else
-      echo "  [skip] iscc/makensis not found; compile installer/photobooth.iss or photobooth.nsi."
+      echo "  [skip] Windows .exe installer: neither 'iscc' (Inno Setup) nor 'makensis' (NSIS) found."
+      echo "         Suggestion: install NSIS ('brew install makensis' / 'sudo apt-get install nsis' / 'choco install nsis') or Inno Setup ('choco install innosetup')."
     fi
   fi
 fi
