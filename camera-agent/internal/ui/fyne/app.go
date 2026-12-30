@@ -6,6 +6,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"image/color"
 	"strings"
 	"sync"
 
@@ -146,7 +147,11 @@ func Run(cfg *config.Config, store config.Store, localIP string, bus *events.Bus
 
 	u.setPage(initialPage)
 	if strings.TrimSpace(u.cfg.HomeDir) == "" {
-		u.showHomeDirModal()
+		scrim := canvas.NewRectangle(color.NRGBA{R: 0x00, G: 0x00, B: 0x00, A: 0xB8})
+		w.SetContent(container.NewStack(root, scrim))
+		u.showHomeDirModal(func() {
+			w.SetContent(root)
+		})
 	}
 
 	w.ShowAndRun()
@@ -245,7 +250,7 @@ func (u *appUI) refreshData() {
 	}
 }
 
-func (u *appUI) showHomeDirModal() {
+func (u *appUI) showHomeDirModal(onSaved func()) {
 	entry := widget.NewEntry()
 	entry.SetPlaceHolder("/home/user/Photobooth")
 	browseBtn := widget.NewButton("Pilih Folder...", func() {
@@ -273,6 +278,9 @@ func (u *appUI) showHomeDirModal() {
 			u.cb.OnHomeDirSaved(*u.cfg)
 		}
 		d.Hide()
+		if onSaved != nil {
+			onSaved()
+		}
 		u.setPage(u.activePage)
 	})
 	saveBtn.Importance = widget.HighImportance
