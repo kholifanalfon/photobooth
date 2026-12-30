@@ -1,49 +1,39 @@
 package main
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
+	"photobooth-camera-agent/internal/config"
 )
 
-type persistedConfig struct {
-	HomeDir     string `json:"homeDir,omitempty"`
-	Gphoto2Path string `json:"gphoto2Path,omitempty"`
-	ServerURL   string `json:"serverUrl,omitempty"`
-	EventID     string `json:"eventId,omitempty"`
-	WatchDir    string `json:"watchDir,omitempty"`
-	SimPort     string `json:"simPort,omitempty"`
-	CameraMode  string `json:"cameraMode,omitempty"`
-	CameraIP    string `json:"cameraIp,omitempty"`
-	UseHTTPS    *bool  `json:"useHttps,omitempty"`
-	TLSCert     string `json:"tlsCert,omitempty"`
-	TLSKey      string `json:"tlsKey,omitempty"`
-	EnablePrint *bool  `json:"enablePrint,omitempty"`
-	PrintDryRun *bool  `json:"printDryRun,omitempty"`
-	PrinterName string `json:"printerName,omitempty"`
-}
-
-func configFilePath() (string, error) {
-	base, err := os.UserConfigDir()
+func defaultConfigStore() (config.Store, error) {
+	path, err := config.DefaultPath()
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return filepath.Join(base, "photobooth-agent", "config.json"), nil
+	return config.NewFileStore(path), nil
 }
 
 func loadPersistedConfig(cfg *Config) error {
-	path, err := configFilePath()
+	store, err := defaultConfigStore()
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(path)
+	p, err := store.Load()
 	if err != nil {
 		return err
 	}
-	var p persistedConfig
-	if err := json.Unmarshal(data, &p); err != nil {
+	applyPersistedConfig(cfg, p)
+	return nil
+}
+
+func savePersistedConfig(cfg *Config) error {
+	store, err := defaultConfigStore()
+	if err != nil {
 		return err
 	}
+	return store.Save(toPersistedConfig(cfg))
+}
+
+func applyPersistedConfig(cfg *Config, p config.Persisted) {
 	if p.HomeDir != "" {
 		cfg.HomeDir = p.HomeDir
 	}
@@ -86,21 +76,13 @@ func loadPersistedConfig(cfg *Config) error {
 	if p.PrinterName != "" {
 		cfg.PrinterName = p.PrinterName
 	}
-	return nil
 }
 
-func savePersistedConfig(cfg *Config) error {
-	path, err := configFilePath()
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
+func toPersistedConfig(cfg *Config) config.Persisted {
 	useHTTPS := cfg.UseHTTPS
 	enablePrint := cfg.EnablePrint
 	printDryRun := cfg.PrintDryRun
-	p := persistedConfig{
+	return config.Persisted{
 		HomeDir:     cfg.HomeDir,
 		Gphoto2Path: cfg.Gphoto2Path,
 		ServerURL:   cfg.ServerURL,
@@ -116,9 +98,4 @@ func savePersistedConfig(cfg *Config) error {
 		PrintDryRun: &printDryRun,
 		PrinterName: cfg.PrinterName,
 	}
-	data, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, data, 0o600)
 }
