@@ -1300,6 +1300,9 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		if idx := strings.Index(body.ImageData, ";base64,"); idx != -1 {
 			if rawBytes, decErr := base64.StdEncoding.DecodeString(body.ImageData[idx+8:]); decErr == nil {
 				if writeErr := os.WriteFile(filepath.Join(cfg.WatchDir, safeName), rawBytes, 0o644); writeErr == nil {
+					mu.Lock()
+					seen[safeName] = true
+					mu.Unlock()
 					hub.broadcast("photo-ready", map[string]any{
 						"shotId":    shotID,
 						"eventId":   cfg.EventID,
