@@ -106,16 +106,6 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		container.NewGridWithColumns(2, leftCol, rightCol),
 	)
 
-	output := newSelectableText("", true)
-	output.SetMinRowsVisible(10)
-	var allCameras []string
-	filterEntry := widget.NewEntry()
-	filterEntry.SetPlaceHolder("Filter kamera (mis: canon 70d)...")
-	filterEntry.OnChanged = func(q string) {
-		filtered := camera.FilterCameras(allCameras, q)
-		setSelectableText(output, strings.Join(filtered, "\n"))
-	}
-
 	resolveGphoto := func() string {
 		if strings.TrimSpace(u.cfg.Gphoto2Path) != "" {
 			return u.cfg.Gphoto2Path
@@ -124,43 +114,216 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		return p
 	}
 
-	runAction := func(action string, args ...string) {
-		setSelectableText(output, "Menjalankan gphoto2...")
+	var allCameras []string
+	var filteredCameras []string
+	var selectedCamera string
+	var selectedPort string
+
+	detailTitle := makeHeading("Pilih Kamera")
+	detailTitle.TextSize = 15
+	detailStatus := makeMuted("Pilih kamera dari daftar di kiri atau klik Auto Detect.")
+	detailOutput := newSelectableText("", true)
+
+	loadCameraDetail := func(camName, port string) {
+		selectedCamera = camName
+		selectedPort = port
+		detailTitle.Text = camName
+		detailTitle.Refresh()
+		detailStatus.Text = "Memuat abilities & summary..."
+		detailStatus.Refresh()
+		setSelectableText(detailOutput, "")
+
 		go func() {
-			res := camera.RunGphotoCommand(resolveGphoto(), action, args...)
+			gp := resolveGphoto()
+			var parts []string
+			if port != "" {
+				sum := camera.RunGphotoCommand(gp, "summary", "--port="+port, "--summary")
+				if sum.Err != nil {
+					parts = append(parts, fmt.Sprintf("[Summary Error]\n%v\n%s", sum.Err, sum.Output))
+				} else {
+					parts = append(parts, "[Summary]\n"+sum.Output)
+				}
+				ab := camera.RunGphotoCommand(gp, "abilities", "--port="+port, "--abilities")
+				if ab.Err != nil {
+					parts = append(parts, fmt.Sprintf("[Abilities Error]\n%v\n%s", ab.Err, ab.Output))
+				} else {
+					parts = append(parts, "[Abilities]\n"+ab.Output)
+				}
+			} else {
+				ab := camera.RunGphotoCommand(gp, "abilities", "--camera="+camName, "--abilities")
+				if ab.Err != nil {
+					parts = append(parts, fmt.Sprintf("[Abilities Error]\n%v\n%s", ab.Err, ab.Output))
+				} else {
+					parts = append(parts, "[Abilities]\n"+ab.Output)
+				}
+			}
+			out := strings.Join(parts, "\n\n")
 			fyne.Do(func() {
-				if res.Err != nil {
-					setSelectableText(output, fmt.Sprintf("ERROR: %v\n%s", res.Err, res.Output))
-					return
-				}
-				if action == "list-cameras" && len(res.Cameras) > 0 {
-					allCameras = res.Cameras
-					setSelectableText(output, strings.Join(camera.FilterCameras(allCameras, filterEntry.Text), "\n"))
-					return
-				}
-				setSelectableText(output, res.Output)
+				detailStatus.Text = "Selesai"
+				detailStatus.Refresh()
+				setSelectableText(detailOutput, out)
 			})
 		}()
 	}
 
-	exploreTab := container.NewVBox(
-		container.NewHBox(
-			widget.NewButton("Auto Detect", func() { runAction("auto-detect", "--auto-detect") }),
-			widget.NewButton("Uji Koneksi", func() {
-				if ip := strings.TrimSpace(ipEntry.Text); ip != "" {
-					runAction("summary", "--port=ptpip:"+ip, "--summary")
-				}
-			}),
-			widget.NewButton("Test Capture", func() {
-				if ip := strings.TrimSpace(ipEntry.Text); ip != "" {
-					runAction("capture", "--port=ptpip:"+ip, "--trigger-capture")
-				}
-			}),
-			widget.NewButton("Load List", func() { runAction("list-cameras", "--list-cameras") }),
-		),
-		filterEntry,
-		output,
+	camList := widget.NewList(
+		func() int { return len(filteredCameras) },
+		func() fyne.CanvasObject { return widget.NewLabel("camera name") },
+		func(id widget.ListItemID, obj fyne.CanvasObject) {
+			if id >= 0 && id < len(filteredCameras) {
+				obj.(*widget.Label).SetText(filteredCameras[id])
+			}
+		},
 	)
+	camList.OnSelected = func(id widget.ListItemID) {
+		if id < 0 || id >= len(filteredCameras) {
+			return
+		}
+		name := filteredCameras[id]
+		port := ""
+		if ip := strings.TrimSpace(ipEntry.Text); ip != "" {
+			port = "ptpip:" + ip
+		}
+		loadCameraDetail(name, port)
+	}
+
+	filterEntry := widget.NewEntry()
+	filterEntry.SetPlaceHolder("Filter kamera (mis: canon 70d)...")
+	applyFilter := func(q string) {
+		filteredCameras = camera.FilterCameras(allCameras, q)
+		camList.Refresh()
+	}
+	filterEntry.OnChanged = applyFilter
+
+	selectCameraInList := func(name string) {
+		for i, c := range filteredCameras {
+			if strings.EqualFold(c, name) || strings.Contains(strings.ToLower(c), strings.ToLower(name)) {
+				camList.Select(i)
+				return
+			}
+		}
+	}
+
+	runDeviceAction := func(action string, args ...string) {
+		detailStatus.Text = "Menjalankan " + action + "..."
+		detailStatus.Refresh()
+		go func() {
+			res := camera.RunGphotoCommand(resolveGphoto(), action, args...)
+			fyne.Do(func() {
+				if res.Err != nil {
+					detailStatus.Text = "Error"
+					detailStatus.Refresh()
+					setSelectableText(detailOutput, fmt.Sprintf("ERROR: %v\n%s", res.Err, res.Output))
+					return
+				}
+				detailStatus.Text = "Selesai"
+				detailStatus.Refresh()
+				setSelectableText(detailOutput, res.Output)
+			})
+		}()
+	}
+
+	testConnBtn := widget.NewButton("Uji Koneksi", func() {
+		port := selectedPort
+		if port == "" {
+			if ip := strings.TrimSpace(ipEntry.Text); ip != "" {
+				port = "ptpip:" + ip
+			}
+		}
+		if port == "" {
+			detailStatus.Text = "Isi IP Kamera atau pilih kamera dari Auto Detect."
+			detailStatus.Refresh()
+			return
+		}
+		runDeviceAction("summary", "--port="+port, "--summary")
+	})
+
+	testCapBtn := widget.NewButton("Test Capture", func() {
+		port := selectedPort
+		if port == "" {
+			if ip := strings.TrimSpace(ipEntry.Text); ip != "" {
+				port = "ptpip:" + ip
+			}
+		}
+		if port == "" {
+			detailStatus.Text = "Isi IP Kamera atau pilih kamera dari Auto Detect."
+			detailStatus.Refresh()
+			return
+		}
+		runDeviceAction("capture", "--port="+port, "--trigger-capture")
+	})
+
+	autoDetectBtn := widget.NewButton("Auto Detect", func() {
+		go func() {
+			res := camera.RunGphotoCommand(resolveGphoto(), "auto-detect", "--auto-detect")
+			fyne.Do(func() {
+				var rows []fyne.CanvasObject
+				var dlg *dialog.CustomDialog
+				if res.Err == nil {
+					for _, line := range strings.Split(res.Output, "\n") {
+						trimmed := strings.TrimSpace(line)
+						if trimmed == "" || strings.HasPrefix(trimmed, "Model") || strings.HasPrefix(trimmed, "---") {
+							continue
+						}
+						fields := strings.Fields(trimmed)
+						if len(fields) < 2 {
+							continue
+						}
+						port := fields[len(fields)-1]
+						model := strings.TrimSpace(strings.TrimSuffix(trimmed, port))
+						m, p := model, port
+						btn := widget.NewButton(fmt.Sprintf("%s  (%s)", m, p), func() {
+							dlg.Hide()
+							selectCameraInList(m)
+							loadCameraDetail(m, p)
+						})
+						btn.Alignment = widget.ButtonAlignLeading
+						rows = append(rows, btn)
+					}
+				}
+				var body fyne.CanvasObject
+				if len(rows) == 0 {
+					msg := "Tidak ada kamera yang terdeteksi oleh gphoto2."
+					if res.Err != nil {
+						msg = fmt.Sprintf("Error: %v", res.Err)
+					}
+					body = widget.NewLabel(msg)
+				} else {
+					body = container.NewVScroll(container.NewVBox(rows...))
+				}
+				dlg = dialog.NewCustom("Auto Detect Kamera (gphoto2)", "Tutup", container.NewGridWrap(fyne.NewSize(460, 220), body), u.win)
+				dlg.Show()
+			})
+		}()
+	})
+	autoDetectBtn.Importance = widget.HighImportance
+
+	// Load supported cameras list automatically without a button.
+	go func() {
+		res := camera.RunGphotoCommand(resolveGphoto(), "list-cameras", "--list-cameras")
+		if res.Err != nil || len(res.Cameras) == 0 {
+			return
+		}
+		fyne.Do(func() {
+			allCameras = res.Cameras
+			applyFilter(filterEntry.Text)
+			if selectedCamera != "" {
+				selectCameraInList(selectedCamera)
+			}
+		})
+	}()
+
+	topBar := container.NewBorder(nil, nil, nil, autoDetectBtn, filterEntry)
+	detailHeader := container.NewVBox(
+		container.NewHBox(detailTitle, layout.NewSpacer(), testConnBtn, testCapBtn),
+		detailStatus,
+		makeHairline(),
+	)
+	rightDetail := container.NewBorder(detailHeader, nil, nil, nil, detailOutput)
+	split := container.NewHSplit(camList, rightDetail)
+	split.SetOffset(0.38)
+
+	exploreTab := container.NewBorder(topBar, nil, nil, nil, split)
 
 	tabs := container.NewAppTabs(
 		container.NewTabItem("Konfigurasi", configTab),
