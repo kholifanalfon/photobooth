@@ -4,9 +4,11 @@ package fyneui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/dialog"
 	"fyne.io/fyne/v2/layout"
@@ -324,8 +326,11 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 	}()
 
 	topBar := container.NewBorder(nil, nil, nil, autoDetectBtn, filterEntry)
+	alignSpacer := canvas.NewRectangle(color.Transparent)
+	alignSpacer.SetMinSize(fyne.NewSize(0, testConnBtn.MinSize().Height))
+
 	leftHeader := container.NewVBox(
-		container.NewHBox(leftTitle, layout.NewSpacer()),
+		container.NewHBox(leftTitle, layout.NewSpacer(), alignSpacer),
 		leftStatus,
 		makeHairline(),
 	)
