@@ -28,6 +28,10 @@ func (w LogWriter) Write(p []byte) (int, error) {
 
 func parseLogLine(line string) (tag string, msg string, lvl Level) {
 	tag = "agent"
+	// Strip standard Go log timestamp prefix ("YYYY/MM/DD HH:MM:SS ") if present.
+	if len(line) >= 20 && line[4] == '/' && line[7] == '/' && line[10] == ' ' && line[13] == ':' && line[16] == ':' && line[19] == ' ' {
+		line = strings.TrimSpace(line[20:])
+	}
 	msg = line
 	lvl = LevelInfo
 

@@ -173,7 +173,7 @@ func (u *appUI) setPage(p Page) {
 
 	for page, btn := range u.navBtns {
 		if page == p {
-			btn.Importance = widget.HighImportance
+			btn.Importance = widget.MediumImportance
 		} else {
 			btn.Importance = widget.LowImportance
 		}

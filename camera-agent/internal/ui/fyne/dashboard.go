@@ -26,16 +26,32 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 	}
 	baseURL := fmt.Sprintf("%s://%s:%s", scheme, u.localIP, u.cfg.SimPort)
 
-	endpoints := newSelectableText(fmt.Sprintf(
-		"Web UI    : %s/\nKamera Sim: %s/camera-sim\nPrint Sim : %s/print-sim\nLiveview  : %s/liveview\nFTP Wi-Fi : %s:2121 (user=photobooth pass=1234)",
-		baseURL, baseURL, baseURL, baseURL, u.localIP,
-	), true)
-
 	ledger := container.NewVBox(
-		makeLedgerRow("HTTP/HTTPS Server", baseURL, colorLive),
-		makeLedgerRow("FTP Tethering", fmt.Sprintf("%s:2121", u.localIP), colorLive),
-		makeLedgerRow("Mode Kamera", u.cfg.CameraMode, colorAccent),
-		makeLedgerRow("Watch Dir", u.cfg.WatchDir, colorStone),
+		makeLedgerRow("HTTP/HTTPS", baseURL, colorLive),
+		makeLedgerRow("FTP Wi-Fi", fmt.Sprintf("%s:2121", u.localIP), colorLive),
+		makeLedgerRow("Mode Kamera", u.cfg.CameraMode, colorStone),
+		makeLedgerRow("Watch Dir", truncateMiddle(u.cfg.WatchDir, 30), colorStone),
+	)
+
+	makeEndpointRow := func(label, url string) fyne.CanvasObject {
+		lbl := canvas.NewText(label, colorStone)
+		lbl.TextSize = 11
+		val := canvas.NewText(url, colorInk)
+		val.TextSize = 11
+		val.TextStyle = fyne.TextStyle{Monospace: true}
+		copyBtn := widget.NewButton("Copy", func() {
+			u.win.Clipboard().SetContent(url)
+		})
+		copyBtn.Importance = widget.LowImportance
+		return container.NewBorder(nil, nil, nil, copyBtn, container.NewVBox(lbl, val))
+	}
+
+	endpoints := container.NewVBox(
+		makeEndpointRow("Web UI", baseURL+"/"),
+		makeEndpointRow("Kamera Sim", baseURL+"/camera-sim"),
+		makeEndpointRow("Print Sim", baseURL+"/print-sim"),
+		makeEndpointRow("Liveview", baseURL+"/liveview"),
+		makeEndpointRow("FTP Credentials", "photobooth / 1234"),
 	)
 
 	simBtn := widget.NewButton("Test Shutter (Sim)", func() {
@@ -47,9 +63,13 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 
 	previewImg := canvas.NewImageFromResource(nil)
 	previewImg.FillMode = canvas.ImageFillContain
-	previewImg.SetMinSize(fyne.NewSize(360, 220))
+	previewImg.SetMinSize(fyne.NewSize(360, 230))
 
-	previewStatus := makeMuted("Live preview mati")
+	previewBG := canvas.NewRectangle(colorRail)
+	previewPlaceholder := makeMuted("Live preview nonaktif — aktifkan toggle di atas")
+	previewFrame := container.NewStack(previewBG, container.NewCenter(previewPlaceholder), previewImg)
+
+	previewStatus := makeMuted("Mati")
 	var previewCancel context.CancelFunc
 	togglePreview := widget.NewCheck("Aktifkan Live Preview", func(on bool) {
 		if previewCancel != nil {
@@ -57,35 +77,47 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 			previewCancel = nil
 		}
 		if !on {
-			previewStatus.Text = "Live preview mati"
+			previewStatus.Text = "Mati"
 			previewStatus.Refresh()
+			previewPlaceholder.Show()
+			previewImg.Image = nil
+			previewImg.Refresh()
 			return
 		}
+		previewPlaceholder.Hide()
 		streamCtx, cancel := context.WithCancel(pageCtx)
 		previewCancel = cancel
-		previewStatus.Text = "Menghubungkan ke liveview..."
+		previewStatus.Text = "Menghubungkan..."
 		previewStatus.Refresh()
 		go streamLivePreview(streamCtx, baseURL+"/liveview?source=sim", previewImg, previewStatus)
 	})
 
-	u.activityBox = container.NewVBox()
-	activityScroll := container.NewVScroll(u.activityBox)
-	activityScroll.SetMinSize(fyne.NewSize(400, 160))
-
-	return container.NewVScroll(container.NewVBox(
-		container.NewHBox(makeHeading("Dashboard"), layout.NewSpacer(), simBtn),
-		makeHairline(),
+	leftCol := container.NewVBox(
+		container.NewHBox(togglePreview, layout.NewSpacer(), previewStatus),
+		previewFrame,
+	)
+	rightCol := container.NewVBox(
+		makeMuted("Status Layanan"),
 		ledger,
 		makeHairline(),
 		makeMuted("Endpoint Lokal"),
 		endpoints,
+	)
+	mainGrid := container.NewGridWithColumns(2, container.NewPadded(leftCol), container.NewPadded(rightCol))
+
+	u.activityBox = container.NewVBox()
+	activityScroll := container.NewVScroll(container.NewPadded(u.activityBox))
+	activityScroll.SetMinSize(fyne.NewSize(400, 140))
+
+	body := container.NewVBox(
+		container.NewHBox(makeHeading("Dashboard"), layout.NewSpacer(), simBtn),
 		makeHairline(),
-		container.NewHBox(togglePreview, layout.NewSpacer(), previewStatus),
-		previewImg,
+		mainGrid,
 		makeHairline(),
 		makeMuted("Aktivitas Terbaru"),
 		activityScroll,
-	))
+	)
+	return container.NewVScroll(container.NewPadded(body))
 }
 
 func streamLivePreview(ctx context.Context, url string, img *canvas.Image, status *canvas.Text) {
@@ -102,7 +134,7 @@ func streamLivePreview(ctx context.Context, url string, img *canvas.Image, statu
 	if err != nil {
 		if ctx.Err() == nil {
 			fyne.Do(func() {
-				status.Text = "Gagal terhubung ke liveview"
+				status.Text = "Gagal terhubung"
 				status.Refresh()
 			})
 		}
@@ -111,7 +143,7 @@ func streamLivePreview(ctx context.Context, url string, img *canvas.Image, statu
 	defer resp.Body.Close()
 
 	fyne.Do(func() {
-		status.Text = "Live preview aktif"
+		status.Text = "Aktif"
 		status.Refresh()
 	})
 

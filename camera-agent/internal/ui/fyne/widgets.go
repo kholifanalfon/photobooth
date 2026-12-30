@@ -83,6 +83,14 @@ func makeHairline() fyne.CanvasObject {
 	return r
 }
 
+func truncateMiddle(s string, maxLen int) string {
+	if maxLen <= 6 || len(s) <= maxLen {
+		return s
+	}
+	keep := (maxLen - 3) / 2
+	return s[:keep] + "..." + s[len(s)-keep:]
+}
+
 func makeLedgerRow(label, value string, dotColor color.Color) fyne.CanvasObject {
 	dot := canvas.NewCircle(dotColor)
 	dot.Resize(fyne.NewSize(8, 8))
