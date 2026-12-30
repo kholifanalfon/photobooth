@@ -41,6 +41,9 @@ export default function PrecisionFrameEditorModal({
   const [selectedTextLayerId, setSelectedTextLayerId] = useState(null);
   const [clipboardTextLayer, setClipboardTextLayer] = useState(null);
   const [mobilePanel, setMobilePanel] = useState('canvas');
+  const [showLeftSidebar, setShowLeftSidebar] = useState(true);
+  const [showRightSidebar, setShowRightSidebar] = useState(false);
+  const [textSnapGuides, setTextSnapGuides] = useState([]);
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth : 1280
   );
@@ -53,6 +56,20 @@ export default function PrecisionFrameEditorModal({
 
   const canvasViewportRef = useRef(null);
   const canvasBoxRef = useRef(null);
+
+  useEffect(() => {
+    const el = canvasViewportRef.current;
+    if (!el || !isOpen) return;
+    const onWheel = (e) => {
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const delta = e.deltaY > 0 ? -15 : 15;
+        setZoomLevel((z) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z + delta)));
+      }
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [isOpen, MIN_ZOOM, MAX_ZOOM]);
 
   const activeEvent = useMemo(() => {
     if (!Array.isArray(events) || events.length === 0) return null;
@@ -153,6 +170,7 @@ export default function PrecisionFrameEditorModal({
     setSidebarTab('slots');
     slotOps.setSelectedSlotIndex(idx);
     setSelectedTextLayerId(null);
+    setShowRightSidebar(true);
   };
 
   const handleSelectTextLayer = (id) => {
@@ -160,6 +178,7 @@ export default function PrecisionFrameEditorModal({
     setSidebarTab('text');
     setSelectedTextLayerId(id);
     slotOps.setSelectedSlotIndex(null);
+    setShowRightSidebar(true);
   };
 
   const handleAddTextLayer = () => {
@@ -259,13 +278,87 @@ export default function PrecisionFrameEditorModal({
     const initialX = target.x != null ? target.x : Math.round(canvasW / 2);
     const initialY = target.y ?? 100;
     const sc = canvasW / Math.max(1, displayWidthPx);
+    const el = canvasBoxRef.current?.querySelector(`[data-text-layer-id="${layerId}"]`);
+    const textWidth = el ? el.offsetWidth * sc : 0;
+    const align = target.align || 'center';
+    const leftOffset = align === 'center' ? -textWidth / 2 : align === 'right' ? -textWidth : 0;
+    const rightOffset = leftOffset + textWidth;
 
     const applyMove = (moveX, moveY) => {
       let newX = Math.round(initialX + (moveX - startX) * sc);
       let newY = Math.round(initialY + (moveY - startY) * sc);
-      if (Math.abs(newX - Math.round(canvasW / 2)) < 18) newX = Math.round(canvasW / 2);
+      const activeGuides = [];
+      const SNAP_THRESH = 12;
+
+      // 1. Canvas center (vertical & horizontal)
+      const cx = Math.round(canvasW / 2);
+      const cy = Math.round(canvasH / 2);
+      if (Math.abs(newX - cx) < 18) {
+        newX = cx;
+        activeGuides.push({ type: 'v', pos: cx, kind: 'center' });
+      }
+      if (Math.abs(newY - cy) < 18) {
+        newY = cy;
+        activeGuides.push({ type: 'h', pos: cy, kind: 'center' });
+      }
+
+      // 2. Align with photo slots (left edge, right edge, & center)
+      latestSlotsRef.current.forEach((slot) => {
+        const sRight = slot.x + slot.width;
+        const sBottom = slot.y + slot.height;
+        const sCx = Math.round(slot.x + slot.width / 2);
+        const sCy = Math.round(slot.y + slot.height / 2);
+
+        const curLeft = newX + leftOffset;
+        const curRight = newX + rightOffset;
+
+        if (Math.abs(curLeft - slot.x) < SNAP_THRESH) {
+          newX = Math.round(slot.x - leftOffset);
+          activeGuides.push({ type: 'v', pos: slot.x, kind: 'object' });
+        } else if (Math.abs(curRight - sRight) < SNAP_THRESH) {
+          newX = Math.round(sRight - rightOffset);
+          activeGuides.push({ type: 'v', pos: sRight, kind: 'object' });
+        } else if (Math.abs(curLeft - sRight) < SNAP_THRESH) {
+          newX = Math.round(sRight - leftOffset);
+          activeGuides.push({ type: 'v', pos: sRight, kind: 'object' });
+        } else if (Math.abs(curRight - slot.x) < SNAP_THRESH) {
+          newX = Math.round(slot.x - rightOffset);
+          activeGuides.push({ type: 'v', pos: slot.x, kind: 'object' });
+        } else if (Math.abs(newX - sCx) < SNAP_THRESH) {
+          newX = sCx;
+          activeGuides.push({ type: 'v', pos: sCx, kind: 'object' });
+        }
+
+        if (Math.abs(newY - slot.y) < SNAP_THRESH) {
+          newY = slot.y;
+          activeGuides.push({ type: 'h', pos: slot.y, kind: 'object' });
+        } else if (Math.abs(newY - sBottom) < SNAP_THRESH) {
+          newY = sBottom;
+          activeGuides.push({ type: 'h', pos: sBottom, kind: 'object' });
+        } else if (Math.abs(newY - sCy) < SNAP_THRESH) {
+          newY = sCy;
+          activeGuides.push({ type: 'h', pos: sCy, kind: 'object' });
+        }
+      });
+
+      // 3. Align with other text layers
+      latestTextLayersRef.current.forEach((other) => {
+        if (other.id === layerId) return;
+        const ox = other.x != null ? other.x : cx;
+        const oy = other.y ?? 100;
+        if (Math.abs(newX - ox) < SNAP_THRESH) {
+          newX = ox;
+          activeGuides.push({ type: 'v', pos: ox, kind: 'object' });
+        }
+        if (Math.abs(newY - oy) < SNAP_THRESH) {
+          newY = oy;
+          activeGuides.push({ type: 'h', pos: oy, kind: 'object' });
+        }
+      });
+
       newX = Math.max(0, Math.min(canvasW, newX));
       newY = Math.max(0, Math.min(canvasH, newY));
+      setTextSnapGuides(activeGuides);
 
       const updated = latestTextLayersRef.current.map((l) =>
         l.id === layerId ? { ...l, x: newX, y: newY } : l
@@ -282,6 +375,7 @@ export default function PrecisionFrameEditorModal({
       window.removeEventListener('mouseup', onPointerUp, true);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onPointerUp, true);
+      setTextSnapGuides([]);
     };
     const onPointerUp = () => {
       pushHistory(latestSlotsRef.current, latestTextLayersRef.current);
@@ -294,7 +388,190 @@ export default function PrecisionFrameEditorModal({
     window.addEventListener('touchend', onPointerUp, true);
   };
 
-  const { handleSlotDragStart, handleResizeStart } = useSlotInteractions({
+  const handleTextRotateStart = (clientX, clientY, layerId) => {
+    const el = canvasBoxRef.current?.querySelector(`[data-text-layer-id="${layerId}"]`);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const applyRotate = (mx, my, snap) => {
+      let deg = Math.round((Math.atan2(my - cy, mx - cx) * 180) / Math.PI + 45);
+      if (snap) deg = Math.round(deg / 15) * 15;
+      while (deg > 180) deg -= 360;
+      while (deg < -180) deg += 360;
+      const updated = latestTextLayersRef.current.map((l) =>
+        l.id === layerId ? { ...l, rotation: deg } : l
+      );
+      commitTextLayers(updated, false);
+    };
+    const onMove = (e) => applyRotate(e.clientX, e.clientY, e.shiftKey);
+    const onTouch = (e) => {
+      if (e.touches && e.touches[0]) applyRotate(e.touches[0].clientX, e.touches[0].clientY, false);
+    };
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp, true);
+      window.removeEventListener('touchmove', onTouch);
+      window.removeEventListener('touchend', onUp, true);
+    };
+    const onUp = () => {
+      pushHistory(latestSlotsRef.current, latestTextLayersRef.current);
+      cleanup();
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp, true);
+    window.addEventListener('touchmove', onTouch, { passive: true });
+    window.addEventListener('touchend', onUp, true);
+  };
+
+  const handleSlotRotateStart = (clientX, clientY, slotIdx, slotEl) => {
+    if (!slotEl) return;
+    const rect = slotEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const applyRotate = (mx, my, snap) => {
+      let deg = Math.round((Math.atan2(my - cy, mx - cx) * 180) / Math.PI + 45);
+      if (snap) deg = Math.round(deg / 15) * 15;
+      while (deg > 180) deg -= 360;
+      while (deg < -180) deg += 360;
+      const updated = latestSlotsRef.current.map((s, i) =>
+        i === slotIdx ? { ...s, rotation: deg } : s
+      );
+      setLocalSlots(updated);
+      latestSlotsRef.current = updated;
+      onUpdateFrame({ slots: updated });
+    };
+    const onMove = (e) => applyRotate(e.clientX, e.clientY, e.shiftKey);
+    const onTouch = (e) => {
+      if (e.touches && e.touches[0]) applyRotate(e.touches[0].clientX, e.touches[0].clientY, false);
+    };
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp, true);
+      window.removeEventListener('touchmove', onTouch);
+      window.removeEventListener('touchend', onUp, true);
+    };
+    const onUp = () => {
+      pushHistory(latestSlotsRef.current, latestTextLayersRef.current);
+      cleanup();
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp, true);
+    window.addEventListener('touchmove', onTouch, { passive: true });
+    window.addEventListener('touchend', onUp, true);
+  };
+
+  const handleTextResizeStart = (clientX, clientY, layerId, handle) => {
+    const target = latestTextLayersRef.current.find((l) => l.id === layerId);
+    if (!target) return;
+    const sc = canvasW / Math.max(1, displayWidthPx);
+    const el = canvasBoxRef.current?.querySelector(`[data-text-layer-id="${layerId}"]`);
+    const initialW = target.maxWidth || (el ? Math.round(el.offsetWidth * sc) : 400);
+    const initialH = target.boxHeight || (el ? Math.round(el.offsetHeight * sc) : 80);
+    const initialFontSize = target.fontSize || 36;
+    const startX = clientX;
+    const startY = clientY;
+
+    const applyResize = (moveX, moveY) => {
+      if (handle === 'n' || handle === 's') {
+        const dy = (moveY - startY) * sc;
+        const sign = handle === 's' ? 1 : -1;
+        const nextH = Math.max(24, Math.min(canvasH, Math.round(initialH + sign * dy * 2)));
+        const updated = latestTextLayersRef.current.map((l) =>
+          l.id === layerId ? { ...l, boxHeight: nextH } : l
+        );
+        commitTextLayers(updated, false);
+        return;
+      }
+
+      const dx = (moveX - startX) * sc;
+      const sign = handle === 'e' ? 1 : -1;
+      const align = target.align || 'center';
+      const isLocked = target.lockWidthResize !== false;
+      const alignFactor = isLocked && align === 'center' ? 2 : 1;
+      let nextW = Math.max(80, Math.min(canvasW, Math.round(initialW + sign * dx * alignFactor)));
+      let nextX = target.x != null ? target.x : Math.round(canvasW / 2);
+
+      // When unlocked, resizing one side keeps the opposite side anchored
+      if (!isLocked) {
+        const halfDelta = (nextW - initialW) / 2;
+        if (align === 'center') {
+          nextX = Math.round((target.x != null ? target.x : canvasW / 2) + sign * halfDelta);
+        } else if (align === 'left' && handle === 'w') {
+          nextX = Math.round((target.x != null ? target.x : 0) - (nextW - initialW));
+        } else if (align === 'right' && handle === 'e') {
+          nextX = Math.round((target.x != null ? target.x : canvasW) + (nextW - initialW));
+        }
+      }
+
+      const activeGuides = [];
+      const SNAP_THRESH = 12;
+      const anchorX = target.x != null ? target.x : Math.round(canvasW / 2);
+
+      // Snap text box width / edges to nearby slots
+      latestSlotsRef.current.forEach((slot) => {
+        const sRight = slot.x + slot.width;
+        const leftOffset = align === 'center' ? -nextW / 2 : align === 'right' ? -nextW : 0;
+        const curLeft = anchorX + leftOffset;
+        const curRight = curLeft + nextW;
+
+        if (handle === 'e') {
+          if (Math.abs(curRight - sRight) < SNAP_THRESH) {
+            nextW = Math.max(80, Math.round(align === 'center' ? (sRight - anchorX) * 2 : sRight - curLeft));
+            activeGuides.push({ type: 'v', pos: sRight, kind: 'object' });
+          } else if (Math.abs(curRight - slot.x) < SNAP_THRESH) {
+            nextW = Math.max(80, Math.round(align === 'center' ? (slot.x - anchorX) * 2 : slot.x - curLeft));
+            activeGuides.push({ type: 'v', pos: slot.x, kind: 'object' });
+          }
+        } else if (handle === 'w') {
+          if (Math.abs(curLeft - slot.x) < SNAP_THRESH) {
+            nextW = Math.max(80, Math.round(align === 'center' ? (anchorX - slot.x) * 2 : curRight - slot.x));
+            activeGuides.push({ type: 'v', pos: slot.x, kind: 'object' });
+          } else if (Math.abs(curLeft - sRight) < SNAP_THRESH) {
+            nextW = Math.max(80, Math.round(align === 'center' ? (anchorX - sRight) * 2 : curRight - sRight));
+            activeGuides.push({ type: 'v', pos: sRight, kind: 'object' });
+          }
+        }
+
+        // Also snap to matching width of a slot
+        if (Math.abs(nextW - slot.width) < SNAP_THRESH) {
+          nextW = slot.width;
+          activeGuides.push({ type: 'v', pos: slot.x, kind: 'object' });
+          activeGuides.push({ type: 'v', pos: sRight, kind: 'object' });
+        }
+      });
+
+      setTextSnapGuides(activeGuides);
+
+      const updated = latestTextLayersRef.current.map((l) =>
+        l.id === layerId ? { ...l, maxWidth: nextW, x: nextX } : l
+      );
+      commitTextLayers(updated, false);
+    };
+
+    const onMouseMove = (e) => applyResize(e.clientX, e.clientY);
+    const onTouchMove = (e) => {
+      if (e.touches && e.touches[0]) applyResize(e.touches[0].clientX, e.touches[0].clientY);
+    };
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onPointerUp, true);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchend', onPointerUp, true);
+      setTextSnapGuides([]);
+    };
+    const onPointerUp = () => {
+      pushHistory(latestSlotsRef.current, latestTextLayersRef.current);
+      cleanup();
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onPointerUp, true);
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchend', onPointerUp, true);
+  };
+
+  const { snapGuides, handleSlotDragStart, handleResizeStart } = useSlotInteractions({
     isOpen,
     canvasW,
     canvasH,
@@ -405,11 +682,16 @@ export default function PrecisionFrameEditorModal({
         setShowPlaceholders={setShowPlaceholders}
         frameOpacity={frameOpacity}
         setFrameOpacity={setFrameOpacity}
+        showLeftSidebar={showLeftSidebar}
+        onToggleLeftSidebar={() => setShowLeftSidebar((v) => !v)}
+        showRightSidebar={showRightSidebar}
+        onToggleRightSidebar={() => setShowRightSidebar((v) => !v)}
       />
 
       <div className="flex-1 flex min-h-0 overflow-hidden relative">
         {/* Desktop Left Sidebar */}
-        <div className="hidden lg:flex shrink-0">
+        {showLeftSidebar && (
+          <div className="hidden lg:flex shrink-0">
           <FrameLeftBar
             customFrame={customFrame}
             activeSlots={localSlots}
@@ -431,7 +713,8 @@ export default function PrecisionFrameEditorModal({
             onDuplicateTextLayer={handleDuplicateTextLayer}
             onReorderTextLayers={handleReorderTextLayers}
           />
-        </div>
+          </div>
+        )}
 
         <FrameCanvas
           canvasViewportRef={canvasViewportRef}
@@ -443,6 +726,7 @@ export default function PrecisionFrameEditorModal({
           displayHeightPx={displayHeightPx}
           showGrid={showGrid}
           gridSize={gridSize}
+          snapGuides={snapGuides.length > 0 ? snapGuides : textSnapGuides}
           showPlaceholders={showPlaceholders}
           frameOpacity={frameOpacity}
           activeSlots={localSlots}
@@ -458,10 +742,14 @@ export default function PrecisionFrameEditorModal({
           onSlotDragStart={handleSlotDragStart}
           onResizeStart={handleResizeStart}
           onTextDragStart={handleTextDragStart}
+          onTextResizeStart={handleTextResizeStart}
+          onTextRotateStart={handleTextRotateStart}
+          onSlotRotateStart={handleSlotRotateStart}
         />
 
         {/* Desktop Right Inspector */}
-        <div className="hidden lg:flex shrink-0">
+        {showRightSidebar && (
+          <div className="hidden lg:flex shrink-0">
           <FrameRightInspector
             customFrame={customFrame}
             activeSelectionType={activeSelectionType}
@@ -495,11 +783,12 @@ export default function PrecisionFrameEditorModal({
             onDuplicateTextLayer={handleDuplicateTextLayer}
             onRemoveTextLayer={handleRemoveTextLayer}
           />
-        </div>
+          </div>
+        )}
 
         {/* Mobile Bottom Sheet for Layers / Inspector */}
         {mobilePanel !== 'canvas' && (
-          <div className="lg:hidden absolute inset-x-0 bottom-0 z-50 max-h-[55vh] flex flex-col bg-white border-t border-zinc-200 rounded-t-2xl shadow-2xl overflow-hidden">
+          <div className="lg:hidden absolute inset-x-0 bottom-0 z-50 h-[55vh] max-h-[65dvh] flex flex-col bg-white border-t border-zinc-200 rounded-t-2xl shadow-2xl overflow-hidden">
             <button
               type="button"
               onClick={() => setMobilePanel('canvas')}
@@ -508,7 +797,7 @@ export default function PrecisionFrameEditorModal({
             >
               <span className="w-10 h-1 rounded-full bg-zinc-600" />
             </button>
-            <div className="flex-1 min-h-0 flex overflow-hidden">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
               {mobilePanel === 'layers' ? (
                 <FrameLeftBar
                   className="w-full h-full"

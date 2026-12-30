@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Sliders,
   Upload,
@@ -12,6 +12,8 @@ import {
   Type,
   Sparkles,
   Image as ImageIcon,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
 import {
   PAPER_PRESETS,
@@ -55,6 +57,30 @@ export function FrameRightInspector({
   onRemoveTextLayer,
   className = '',
 }) {
+  const [isPaperOpen, setIsPaperOpen] = useState(false);
+  const paperDropdownRef = useRef(null);
+
+  useEffect(() => {
+    if (!isPaperOpen) return;
+    const onOutsideClick = (e) => {
+      if (paperDropdownRef.current && !paperDropdownRef.current.contains(e.target)) {
+        setIsPaperOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setIsPaperOpen(false);
+    };
+    document.addEventListener('mousedown', onOutsideClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onOutsideClick);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isPaperOpen]);
+
+  const currentPaperId = customFrame?.paperSize || '4R';
+  const currentPaperOption = Object.values(PAPER_PRESETS).find((p) => p.id === currentPaperId) || Object.values(PAPER_PRESETS)[0];
+
   return (
     <aside className={`bg-white lg:border-l border-zinc-200 flex flex-col shrink-0 text-zinc-900 overflow-hidden ${className || 'w-full lg:w-80'}`}>
       <div className="px-4 py-2.5 border-b border-zinc-200 flex items-center gap-2 text-xs font-bold text-zinc-800">
@@ -93,17 +119,56 @@ export function FrameRightInspector({
               <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
                 Ukuran Kertas & Rasio
               </label>
-              <select
-                value={customFrame?.paperSize || '4R'}
-                onChange={(e) => onPaperSizeChange(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900 text-xs focus:outline-none focus:ring-2 focus:ring-rose-500"
-              >
-                {Object.values(PAPER_PRESETS).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+              <div ref={paperDropdownRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsPaperOpen((o) => !o)}
+                  aria-haspopup="listbox"
+                  aria-expanded={isPaperOpen}
+                  className={`w-full px-3 py-2 rounded-lg bg-zinc-50 hover:bg-zinc-100 border text-zinc-900 text-xs font-medium flex items-center justify-between gap-2 cursor-pointer transition-colors focus:outline-none ${
+                    isPaperOpen
+                      ? 'border-rose-400 ring-2 ring-rose-500/20 bg-white'
+                      : 'border-zinc-200'
+                  }`}
+                >
+                  <span className="truncate">{currentPaperOption?.name}</span>
+                  <ChevronDown
+                    size={14}
+                    className={`text-zinc-400 shrink-0 transition-transform ${isPaperOpen ? 'rotate-180 text-rose-500' : ''}`}
+                  />
+                </button>
+
+                {isPaperOpen && (
+                  <div
+                    role="listbox"
+                    className="absolute z-50 left-0 right-0 mt-1.5 bg-white border border-zinc-200 rounded-xl shadow-lg p-1 space-y-0.5 max-h-60 overflow-y-auto custom-scrollbar"
+                  >
+                    {Object.values(PAPER_PRESETS).map((p) => {
+                      const isSelected = p.id === currentPaperId;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="option"
+                          aria-selected={isSelected}
+                          onClick={() => {
+                            onPaperSizeChange(p.id);
+                            setIsPaperOpen(false);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-rose-50 text-rose-700 font-semibold'
+                              : 'text-zinc-700 hover:bg-zinc-100 font-medium'
+                          }`}
+                        >
+                          <span className="truncate">{p.name}</span>
+                          {isSelected && <Check size={13} className="text-rose-600 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               {paperPreset.hasOrientation && (
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
@@ -145,10 +210,42 @@ export function FrameRightInspector({
                 type="button"
                 onClick={onUploadClick}
                 disabled={isUploading}
-                className="w-full py-2.5 px-3 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-rose-700 font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                className="w-full p-3 rounded-xl border-2 border-dashed border-zinc-300 hover:border-rose-400 bg-zinc-50 hover:bg-rose-50/40 text-left cursor-pointer transition-colors disabled:opacity-50"
               >
-                <Upload size={14} />
-                <span>{isUploading ? 'Mengunggah...' : customFrame?.imageUrl ? 'Ganti Gambar Frame' : 'Upload Gambar Frame'}</span>
+                {customFrame?.imageUrl ? (
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-lg bg-white border border-zinc-200 overflow-hidden shrink-0 flex items-center justify-center">
+                      <img
+                        src={customFrame.imageUrl}
+                        alt="Artwork frame"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold text-zinc-800 truncate">
+                        {isUploading ? 'Mengunggah...' : 'Gambar frame terpasang'}
+                      </div>
+                      <div className="text-[10px] text-zinc-500 mt-0.5">
+                        Klik untuk ganti · PNG / JPG / WebP
+                      </div>
+                    </div>
+                    <div className="w-7 h-7 rounded-lg bg-white border border-zinc-200 flex items-center justify-center text-rose-600 shrink-0">
+                      <Upload size={13} />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center text-center py-2 gap-1.5">
+                    <div className="w-9 h-9 rounded-full bg-white border border-zinc-200 flex items-center justify-center text-rose-600">
+                      <Upload size={15} />
+                    </div>
+                    <div className="text-xs font-semibold text-zinc-800">
+                      {isUploading ? 'Mengunggah...' : 'Klik untuk upload gambar frame'}
+                    </div>
+                    <div className="text-[10px] text-zinc-500">
+                      Mendukung PNG transparan, JPG, atau WebP
+                    </div>
+                  </div>
+                )}
               </button>
               {uploadError && (
                 <p className="text-[10px] text-rose-600">{uploadError}</p>
@@ -230,6 +327,29 @@ export function FrameRightInspector({
         {/* === SLOT INSPECTOR === */}
         {activeSelectionType === 'slot' && selectedSlot && (
           <>
+            <div className="space-y-1 pb-2 border-b border-zinc-200">
+              <div className="flex items-center justify-between text-[10px] font-medium text-zinc-500">
+                <span>Rotasi Slot (°)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={-180}
+                  max={180}
+                  value={selectedSlot.rotation || 0}
+                  onChange={(e) => onUpdateSelectedSlot('rotation', Number(e.target.value))}
+                  className="flex-1 accent-rose-500 cursor-pointer"
+                />
+                <input
+                  type="number"
+                  min={-180}
+                  max={180}
+                  value={selectedSlot.rotation || 0}
+                  onChange={(e) => onUpdateSelectedSlot('rotation', Number(e.target.value) || 0)}
+                  className="w-16 px-2 py-1 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900 font-mono text-xs text-center"
+                />
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               {[
                 { label: 'Posisi X', field: 'x' },
@@ -391,7 +511,7 @@ export function FrameRightInspector({
                   </option>
                 ))}
               </select>
-              <div className="text-[10px] text-amber-800 bg-amber-500/10 border border-amber-500/20 rounded-md px-2 py-1 truncate">
+              <div className="text-[10px] text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-2 py-1 truncate">
                 Preview: {resolvePhotoboothDynamicText(selectedTextLayer, previewData) || '—'}
               </div>
             </div>
@@ -476,6 +596,218 @@ export function FrameRightInspector({
                   <option value="uppercase">UPPERCASE</option>
                   <option value="capitalize">Capitalize</option>
                 </select>
+              </div>
+            </div>
+
+            <div className="space-y-2 border-t border-zinc-200 pt-3">
+              <label className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                Box, Wrap &amp; Gaya Teks
+              </label>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <div className="h-5 flex items-center justify-between">
+                    <label className="text-[10px] font-medium text-zinc-500">Lebar Box (px)</label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateTextLayer(selectedTextLayer.id, {
+                          lockWidthResize: selectedTextLayer.lockWidthResize === false ? true : false,
+                        })
+                      }
+                      className={`text-[9px] font-semibold px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
+                        selectedTextLayer.lockWidthResize !== false
+                          ? 'bg-rose-50 border-rose-200 text-rose-700'
+                          : 'bg-zinc-100 border-zinc-200 text-zinc-500'
+                      }`}
+                      title={
+                        selectedTextLayer.lockWidthResize !== false
+                          ? 'Terkunci: kiri & kanan ikut melebar/menyempit simetris'
+                          : 'Bebas: sisi kiri & kanan bisa di-resize masing-masing'
+                      }
+                    >
+                      {selectedTextLayer.lockWidthResize !== false ? 'Simetris' : 'Bebas'}
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={canvasW}
+                    placeholder="Auto"
+                    value={selectedTextLayer.maxWidth ?? ''}
+                    onChange={(e) =>
+                      onUpdateTextLayer(selectedTextLayer.id, {
+                        maxWidth: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900 font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="h-5 flex items-center">
+                    <label className="text-[10px] font-medium text-zinc-500">Tinggi Box (px)</label>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={canvasH}
+                    placeholder="Auto"
+                    value={selectedTextLayer.boxHeight ?? ''}
+                    onChange={(e) =>
+                      onUpdateTextLayer(selectedTextLayer.id, {
+                        boxHeight: e.target.value === '' ? null : Number(e.target.value),
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900 font-mono text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-medium text-zinc-500">Line Height</label>
+                  <input
+                    type="number"
+                    min={0.6}
+                    max={4}
+                    step={0.1}
+                    value={selectedTextLayer.lineHeight ?? 1.2}
+                    onChange={(e) =>
+                      onUpdateTextLayer(selectedTextLayer.id, {
+                        lineHeight: Number(e.target.value) || 1.2,
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900 font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-medium text-zinc-500">Wrap Teks</label>
+                  <div className="grid grid-cols-2 gap-1">
+                    {[
+                      { id: true, label: 'Wrap' },
+                      { id: false, label: '1 Baris' },
+                    ].map((opt) => {
+                      const active = (selectedTextLayer.wrap !== false) === opt.id;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          onClick={() => onUpdateTextLayer(selectedTextLayer.id, { wrap: opt.id })}
+                          className={`py-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-rose-600 border-rose-500 text-white'
+                              : 'bg-zinc-100 border-zinc-200 text-zinc-700 hover:bg-zinc-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-medium text-zinc-500">Style / Arah Teks</label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { id: 'normal', label: 'Normal' },
+                    { id: 'top-bottom', label: 'Top → Bottom' },
+                    { id: 'bottom-top', label: 'Bottom → Top' },
+                    { id: 'circle', label: 'Circle' },
+                  ].map((opt) => {
+                    const active = (selectedTextLayer.textStyle || 'normal') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onUpdateTextLayer(selectedTextLayer.id, { textStyle: opt.id })}
+                        className={`py-1.5 px-2 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-rose-600 border-rose-500 text-white'
+                            : 'bg-zinc-100 border-zinc-200 text-zinc-700 hover:bg-zinc-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-medium text-zinc-500">Vertical Align</label>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[
+                      { id: 'top', label: 'Atas' },
+                      { id: 'middle', label: 'Tengah' },
+                      { id: 'bottom', label: 'Bawah' },
+                    ].map((opt) => {
+                      const active = (selectedTextLayer.verticalAlign || 'middle') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdateTextLayer(selectedTextLayer.id, { verticalAlign: opt.id })}
+                          className={`py-1.5 rounded-lg border text-[10px] font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-rose-600 border-rose-500 text-white'
+                              : 'bg-zinc-100 border-zinc-200 text-zinc-700 hover:bg-zinc-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] font-medium text-zinc-500">Arah Huruf</label>
+                  <div className="grid grid-cols-2 gap-1">
+                    {[
+                      { id: 'mixed', label: 'Miring' },
+                      { id: 'upright', label: 'Tegak' },
+                    ].map((opt) => {
+                      const active = (selectedTextLayer.textOrientation || 'mixed') === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onUpdateTextLayer(selectedTextLayer.id, { textOrientation: opt.id })}
+                          className={`py-1.5 rounded-lg border text-[10px] font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? 'bg-rose-600 border-rose-500 text-white'
+                              : 'bg-zinc-100 border-zinc-200 text-zinc-700 hover:bg-zinc-200'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-medium text-zinc-500">Rotasi (°)</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="range"
+                    min={-180}
+                    max={180}
+                    value={selectedTextLayer.rotation || 0}
+                    onChange={(e) => onUpdateTextLayer(selectedTextLayer.id, { rotation: Number(e.target.value) })}
+                    className="flex-1 accent-rose-500 cursor-pointer"
+                  />
+                  <input
+                    type="number"
+                    min={-180}
+                    max={180}
+                    value={selectedTextLayer.rotation || 0}
+                    onChange={(e) => onUpdateTextLayer(selectedTextLayer.id, { rotation: Number(e.target.value) || 0 })}
+                    className="w-16 px-2 py-1 rounded-lg bg-zinc-100 border border-zinc-200 text-zinc-900 font-mono text-xs text-center"
+                  />
+                </div>
               </div>
             </div>
 

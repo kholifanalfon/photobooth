@@ -6,10 +6,21 @@
       "slots": [
         {
           "x": 100,
-          "y": 230,
+          "y": 240,
           "id": 1,
           "width": 1000,
-          "height": 1300,
+          "height": 630,
+          "radius": 8,
+          "borderColor": "#1E293B",
+          "borderWidth": 3,
+          "rotation": 0
+        },
+        {
+          "x": 100,
+          "y": 904,
+          "id": 2,
+          "width": 1000,
+          "height": 630,
           "radius": 8,
           "borderColor": "#1E293B",
           "borderWidth": 3
@@ -22,6 +33,29 @@
       "isGlobal": true,
       "layerMode": "background",
       "photoCount": 1,
+      "textLayers": [
+        {
+          "x": 591,
+          "y": 1618,
+          "id": "txt-1798637830533",
+          "align": "center",
+          "color": "#1E293B",
+          "field": "title",
+          "label": "Judul Photobooth (Config Title)",
+          "fontSize": 50,
+          "maxWidth": 982,
+          "fontStyle": "normal",
+          "fontFamily": "'Plus Jakarta Sans', sans-serif",
+          "fontWeight": 700,
+          "lineHeight": 1.2,
+          "fallbackText": "",
+          "letterSpacing": 0,
+          "textTransform": "none",
+          "textStyle": "normal",
+          "textOrientation": "mixed",
+          "rotation": 0
+        }
+      ],
       "orientation": "portrait",
       "assignedEventIds": []
     },
@@ -167,10 +201,21 @@
     "slots": [
       {
         "x": 100,
-        "y": 230,
+        "y": 240,
         "id": 1,
         "width": 1000,
-        "height": 1300,
+        "height": 630,
+        "radius": 8,
+        "borderColor": "#1E293B",
+        "borderWidth": 3,
+        "rotation": 0
+      },
+      {
+        "x": 100,
+        "y": 904,
+        "id": 2,
+        "width": 1000,
+        "height": 630,
         "radius": 8,
         "borderColor": "#1E293B",
         "borderWidth": 3
@@ -183,6 +228,29 @@
     "isGlobal": true,
     "layerMode": "background",
     "photoCount": 1,
+    "textLayers": [
+      {
+        "x": 591,
+        "y": 1618,
+        "id": "txt-1798637830533",
+        "align": "center",
+        "color": "#1E293B",
+        "field": "title",
+        "label": "Judul Photobooth (Config Title)",
+        "fontSize": 50,
+        "maxWidth": 982,
+        "fontStyle": "normal",
+        "fontFamily": "'Plus Jakarta Sans', sans-serif",
+        "fontWeight": 700,
+        "lineHeight": 1.2,
+        "fallbackText": "",
+        "letterSpacing": 0,
+        "textTransform": "none",
+        "textStyle": "normal",
+        "textOrientation": "mixed",
+        "rotation": 0
+      }
+    ],
     "orientation": "portrait",
     "assignedEventIds": []
   }

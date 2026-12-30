@@ -395,22 +395,22 @@ export default function PrinterConfigModal({
         aria-labelledby="printer-modal-title"
       >
         {/* Modal Window Container */}
-        <div className="bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl w-full max-w-5xl h-[94vh] max-h-[820px] flex flex-col overflow-hidden text-slate-100">
+        <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl w-full max-w-5xl h-[94vh] max-h-[820px] flex flex-col overflow-hidden text-slate-900">
 
           {/* Modal Header */}
-          <header className="px-5 py-3.5 bg-slate-950/80 border-b border-slate-800 flex items-center justify-between shrink-0">
+          <header className="px-5 py-3.5 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-tr from-purple-600 to-indigo-600 text-white rounded-xl shadow-md">
+              <div className="p-2 bg-gradient-to-tr from-rose-600 to-rose-500 text-white rounded-xl shadow-md">
                 <Printer size={18} />
               </div>
               <div>
-                <h2 id="printer-modal-title" className="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                <h2 id="printer-modal-title" className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
                   <span>Konfigurasi Printer & Label Stiker</span>
-                  <span className="text-[10px] font-semibold bg-purple-500/20 text-purple-300 border border-purple-500/30 px-2 py-0.5 rounded-full font-mono">
+                  <span className="text-[10px] font-semibold bg-rose-500/15 text-rose-700 border border-rose-500/30 px-2 py-0.5 rounded-full font-mono">
                     {effectiveDpi} DPI
                   </span>
                 </h2>
-                <p className="text-xs text-slate-400 hidden sm:block">
+                <p className="text-xs text-slate-500 hidden sm:block">
                   Atur ukuran stiker, orientasi cetak, margin aman anti-terpotong, dan rasterisasi foto thermal.
                 </p>
               </div>
@@ -423,8 +423,8 @@ export default function PrinterConfigModal({
                 onClick={() => setShowDitherPreview(!showDitherPreview)}
                 className={`py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer border ${
                   showDitherPreview
-                    ? 'bg-amber-500/20 border-amber-500/40 text-amber-200'
-                    : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                    ? 'bg-amber-50 border-amber-300 text-amber-800'
+                    : 'bg-slate-100 border-slate-200 text-slate-700 hover:text-slate-900'
                 }`}
                 title="Simulasi Hasil Cetak Thermal (Halftone Dots)"
               >
@@ -436,7 +436,7 @@ export default function PrinterConfigModal({
               <button
                 type="button"
                 onClick={handleSaveAndClose}
-                className="py-1.5 px-3.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer active:scale-98"
+                className="py-1.5 px-3.5 bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-700 hover:to-rose-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all cursor-pointer active:scale-98"
                 title="Selesai dan terapkan pengaturan"
               >
                 <Check size={14} />
@@ -447,7 +447,7 @@ export default function PrinterConfigModal({
               <button
                 type="button"
                 onClick={handleSaveAndClose}
-                className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+                className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                 title="Tutup Modal"
                 aria-label="Tutup Modal"
               >
@@ -459,12 +459,12 @@ export default function PrinterConfigModal({
           {/* Main Content Area (Responsive Split Pane) */}
           <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
             {/* Left / Top: Interactive Live Print Preview Canvas */}
-            <div className="h-[260px] sm:h-[320px] lg:h-full lg:flex-1 bg-slate-950/80 p-3 sm:p-5 flex flex-col items-center justify-between shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800 relative select-none overflow-hidden">
+            <div className="h-[260px] sm:h-[320px] lg:h-full lg:flex-1 bg-slate-50/80 p-3 sm:p-5 flex flex-col items-center justify-between shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 relative select-none overflow-hidden">
               {/* Dedicated Preview Toolbar */}
-              <div className="w-full max-w-md flex items-center justify-between gap-2 bg-slate-900/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-800 shadow-md shrink-0">
+              <div className="w-full max-w-md flex items-center justify-between gap-2 bg-white backdrop-blur-md px-3 py-1.5 rounded-xl border border-slate-200 shadow-md shrink-0">
                 {/* Photo Format Selector */}
                 <div className="flex items-center gap-1">
-                  <span className="text-[10px] font-bold text-slate-400 mr-1 hidden sm:inline">Format Foto:</span>
+                  <span className="text-[10px] font-bold text-slate-500 mr-1 hidden sm:inline">Format Foto:</span>
                   {[
                     { id: 'portrait', label: 'Portrait' },
                     { id: 'landscape', label: 'Landscape' },
@@ -476,8 +476,8 @@ export default function PrinterConfigModal({
                       onClick={() => setPreviewPhotoType(fmt.id)}
                       className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all cursor-pointer ${
                         previewPhotoType === fmt.id
-                          ? 'bg-purple-600 text-white shadow-xs'
-                          : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
+                          ? 'bg-rose-600 text-white shadow-xs'
+                          : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
                       }`}
                     >
                       {fmt.label}
@@ -486,24 +486,24 @@ export default function PrinterConfigModal({
                 </div>
 
                 {/* Live Zoom Controls */}
-                <div className="flex items-center gap-1 border-l border-slate-700/60 pl-2">
+                <div className="flex items-center gap-1 border-l border-slate-200/60 pl-2">
                   <button
                     type="button"
                     onClick={() => setZoomLevel((z) => Math.max(MIN_ZOOM, z - 20))}
                     disabled={zoomLevel <= MIN_ZOOM}
-                    className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                    className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
                     title="Zoom Out"
                   >
                     <ZoomOut size={13} />
                   </button>
-                  <span className="text-[10px] font-mono font-bold text-purple-300 w-9 text-center">
+                  <span className="text-[10px] font-mono font-bold text-rose-700 w-9 text-center">
                     {zoomLevel}%
                   </span>
                   <button
                     type="button"
                     onClick={() => setZoomLevel((z) => Math.min(MAX_ZOOM, z + 20))}
                     disabled={zoomLevel >= MAX_ZOOM}
-                    className="p-1 text-slate-400 hover:text-white disabled:opacity-30 cursor-pointer"
+                    className="p-1 text-slate-500 hover:text-slate-900 disabled:opacity-30 cursor-pointer"
                     title="Zoom In"
                   >
                     <ZoomIn size={13} />
@@ -514,11 +514,11 @@ export default function PrinterConfigModal({
               {/* Centered Canvas Container */}
               <div className="flex-1 w-full flex items-center justify-center p-2 overflow-auto">
                 <div
-                  className="relative p-2.5 bg-slate-900/90 rounded-2xl border-2 border-dashed border-slate-700/80 shadow-2xl transition-transform duration-150 ease-out"
+                  className="relative p-2.5 bg-white rounded-2xl border-2 border-dashed border-slate-200 shadow-2xl transition-transform duration-150 ease-out"
                   style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: 'center center' }}
                 >
                   {/* Outer Sticker Badge */}
-                  <div className="absolute -top-3 left-3 bg-purple-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-md shadow-xs flex items-center gap-1">
+                  <div className="absolute -top-3 left-3 bg-rose-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-md shadow-xs flex items-center gap-1">
                     <Maximize2 size={10} />
                     <span>{labelSize === 'continuous' ? 'Continuous Roll' : `${labelWidthMm}×${labelHeightMm} mm`}</span>
                   </div>
@@ -540,27 +540,27 @@ export default function PrinterConfigModal({
               </div>
 
               {/* Preview Footer / Status */}
-              <div className="w-full flex items-center justify-between text-[10px] text-slate-400 px-2 shrink-0">
+              <div className="w-full flex items-center justify-between text-[10px] text-slate-500 px-2 shrink-0">
                 <span className="font-mono">
                   Dimensi Output: {canvasWidthPx}×{canvasHeightPx} px ({ditherMethod === 'atkinson' ? 'Atkinson Tone' : 'Floyd-Steinberg'})
                 </span>
-                <span className="text-purple-300 font-semibold">
+                <span className="text-rose-700 font-semibold">
                   {marginMm > 0 ? `Margin aman aktif (${marginMm} mm)` : 'Tanpa margin (0 mm)'}
                 </span>
               </div>
             </div>
 
             {/* Right / Bottom: Configuration Settings Controls */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4 bg-slate-900/50">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 flex flex-col gap-4 bg-white">
 
               {/* 1. Printer Connection Status */}
-              <div className="p-3.5 bg-slate-800/60 rounded-2xl border border-slate-700/80 flex flex-col gap-2.5">
+              <div className="p-3.5 bg-slate-100 rounded-2xl border border-slate-200 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className={`w-2.5 h-2.5 rounded-full ${bluetoothPrinter.isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'}`} />
-                    <span className="text-xs font-bold text-white">Printer Bluetooth</span>
+                    <span className="text-xs font-bold text-slate-900">Printer Bluetooth</span>
                   </div>
-                  <span className="text-[10px] font-mono text-purple-300 bg-purple-500/10 px-2 py-0.5 rounded-md border border-purple-500/20">
+                  <span className="text-[10px] font-mono text-rose-700 bg-rose-500/10 px-2 py-0.5 rounded-md border border-rose-500/20">
                     {bluetoothPrinter.isConnected ? (bluetoothPrinter.printerName || 'Niimbot B21S') : (config.bluetoothDeviceName || 'Belum Terhubung')}
                   </span>
                 </div>
@@ -570,7 +570,7 @@ export default function PrinterConfigModal({
                     type="button"
                     onClick={handleConnect}
                     disabled={isBtConnecting}
-                    className="flex-1 py-1.5 px-3 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                    className="flex-1 py-1.5 px-3 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer transition-colors"
                   >
                     {isBtConnecting ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
                     <span>{isBtConnecting ? 'Menyambungkan...' : bluetoothPrinter.isConnected ? 'Sambungkan Ulang' : 'Pilih & Hubungkan Printer'}</span>
@@ -582,10 +582,10 @@ export default function PrinterConfigModal({
                         type="button"
                         onClick={handleCalibrateGap}
                         disabled={isCalibratingGap}
-                        className="py-1.5 px-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                        className="py-1.5 px-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                         title="Posisikan kertas tepat di batas pemisah stiker (gap)"
                       >
-                        {isCalibratingGap ? <Loader2 size={12} className="animate-spin text-amber-400" /> : <Target size={12} className="text-amber-400" />}
+                        {isCalibratingGap ? <Loader2 size={12} className="animate-spin text-amber-600" /> : <Target size={12} className="text-amber-600" />}
                         <span>{isCalibratingGap ? 'Mengatur...' : 'Posisikan Gap'}</span>
                       </button>
 
@@ -593,10 +593,10 @@ export default function PrinterConfigModal({
                         type="button"
                         onClick={handleTestPrint}
                         disabled={isTestingBtPrint}
-                        className="py-1.5 px-2.5 bg-purple-500/20 hover:bg-purple-500/30 text-purple-200 border border-purple-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                        className="py-1.5 px-2.5 bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 border border-rose-500/30 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
                         title="Kirim 1 lembar slip tes cetak ke printer"
                       >
-                        {isTestingBtPrint ? <Loader2 size={12} className="animate-spin text-purple-600" /> : <Printer size={12} className="text-purple-600" />}
+                        {isTestingBtPrint ? <Loader2 size={12} className="animate-spin text-rose-500" /> : <Printer size={12} className="text-rose-500" />}
                         <span>{isTestingBtPrint ? 'Mencetak...' : 'Test Cetak'}</span>
                       </button>
                     </div>
@@ -609,24 +609,24 @@ export default function PrinterConfigModal({
                       ? 'bg-emerald-500/20 text-emerald-200 border border-emerald-500/30'
                       : btStatus.type === 'info'
                       ? 'bg-blue-500/20 text-blue-200 border border-blue-500/30'
-                      : 'bg-rose-500/20 text-rose-200 border border-rose-500/30'
+                      : 'bg-rose-500/20 text-rose-700 border border-rose-500/30'
                   }`}>
                     <span>{btStatus.message}</span>
                   </div>
                 )}
 
                 {/* Pilihan Model / Tipe Printer */}
-                <div className="pt-2 border-t border-slate-700/60">
+                <div className="pt-2 border-t border-slate-200/60">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
-                      <Printer size={12} className="text-purple-400" />
+                    <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
+                      <Printer size={12} className="text-rose-400" />
                       <span>Model & Tipe Printer:</span>
                     </span>
-                    <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded-full font-mono">
+                    <span className="text-[10px] font-bold text-rose-700 bg-rose-500/15 px-2 py-0.5 rounded-full font-mono">
                       {activeProfile.label} ({activeProfile.dpi} DPI)
                     </span>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5">
                     {PRINTER_MODEL_OPTIONS.map((opt) => {
                       const isSel = activeModelPreset === opt.id;
                       return (
@@ -643,8 +643,8 @@ export default function PrinterConfigModal({
                           }}
                           className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
                             isSel
-                              ? 'border-purple-500 bg-purple-600 text-white font-extrabold shadow-sm ring-1 ring-purple-400/50'
-                              : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 hover:text-white'
+                              ? 'border-rose-500 bg-rose-600 text-white font-extrabold shadow-sm ring-1 ring-rose-400/50'
+                              : 'border-slate-200 bg-slate-100/70 text-slate-700 hover:bg-slate-200 hover:text-slate-900'
                           }`}
                         >
                           <div className="text-xs font-bold truncate flex items-center justify-between">
@@ -660,25 +660,25 @@ export default function PrinterConfigModal({
               </div>
 
               {/* 2. Ukuran Label Stiker & Margin Aman (Anti-Terpotong) */}
-              <div className="p-3.5 bg-slate-800/60 rounded-2xl border border-slate-700/80 flex flex-col gap-3">
+              <div className="p-3.5 bg-slate-100 rounded-2xl border border-slate-200 flex flex-col gap-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <SlidersHorizontal size={13} className="text-purple-400" />
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <SlidersHorizontal size={13} className="text-rose-400" />
                     <span>Ukuran Label Stiker & Margin Aman</span>
                   </span>
-                  <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 border border-purple-500/30 px-2 py-0.5 rounded-full font-mono">
+                  <span className="text-[10px] font-bold text-rose-700 bg-rose-500/15 border border-rose-500/30 px-2 py-0.5 rounded-full font-mono">
                     {labelSize === 'continuous' ? 'Continuous Roll' : `${labelWidthMm}×${labelHeightMm} mm`}
                   </span>
                 </div>
 
                 {/* Label Preset Buttons */}
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-300 block mb-1.5">
+                  <label className="text-[11px] font-semibold text-slate-700 block mb-1.5">
                     Ukuran Kertas / Stiker Roll ({activeProfile.label}):
                   </label>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {[
-                      { id: '50x30', label: '50 × 30 mm ✨', w: 50, h: 30, desc: 'Standar B21' },
+                      { id: '50x30', label: '50 × 30 mm ', w: 50, h: 30, desc: 'Standar B21' },
                       { id: '50x50', label: '50 × 50 mm', w: 50, h: 50, desc: 'Kotak' },
                       { id: '50x80', label: '50 × 80 mm', w: 50, h: 80, desc: 'Strip Panjang' },
                       { id: 'continuous', label: 'Struk Roll', w: 50, h: 0, desc: 'Continuous' }
@@ -695,8 +695,8 @@ export default function PrinterConfigModal({
                           })}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                             isSel
-                              ? 'border-purple-500 bg-purple-600 text-white font-extrabold shadow-sm ring-1 ring-purple-400/50'
-                              : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 hover:text-white'
+                              ? 'border-rose-500 bg-rose-600 text-white font-extrabold shadow-sm ring-1 ring-rose-400/50'
+                              : 'border-slate-200 bg-slate-100/70 text-slate-700 hover:bg-slate-200 hover:text-slate-900'
                           }`}
                         >
                           <div className="text-xs font-bold">{lbl.label}</div>
@@ -708,20 +708,20 @@ export default function PrinterConfigModal({
                 </div>
 
                 {/* Jenis Kertas & Sensor Gap */}
-                <div className="pt-2 border-t border-slate-700/60">
+                <div className="pt-2 border-t border-slate-200/60">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
-                      <Layers size={12} className="text-purple-400" />
+                    <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
+                      <Layers size={12} className="text-rose-400" />
                       <span>Sensor & Jenis Kertas:</span>
                     </span>
-                    <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded-full font-mono">
-                      {labelType === 5 ? 'Stiker Transparan ✨' : labelType === 2 ? 'Black Mark' : labelType === 3 ? 'Continuous Roll' : 'Gap Standar (Putih)'}
+                    <span className="text-[10px] font-bold text-rose-700 bg-rose-500/15 px-2 py-0.5 rounded-full font-mono">
+                      {labelType === 5 ? 'Stiker Transparan ' : labelType === 2 ? 'Black Mark' : labelType === 3 ? 'Continuous Roll' : 'Gap Standar (Putih)'}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {[
                       { id: 1, label: 'Gap Putih', desc: 'Stiker Standar' },
-                      { id: 5, label: 'Transparan ✨', desc: 'Stiker Bening' },
+                      { id: 5, label: 'Transparan ', desc: 'Stiker Bening' },
                       { id: 2, label: 'Black Mark', desc: 'Garis Hitam' },
                       { id: 3, label: 'Continuous', desc: 'Struk Roll' }
                     ].map((t) => {
@@ -733,8 +733,8 @@ export default function PrinterConfigModal({
                           onClick={() => onUpdateConfig({ bluetoothLabelType: t.id })}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                             isSel
-                              ? 'border-purple-500 bg-purple-600 text-white font-extrabold shadow-sm ring-1 ring-purple-400/50'
-                              : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 hover:text-white'
+                              ? 'border-rose-500 bg-rose-600 text-white font-extrabold shadow-sm ring-1 ring-rose-400/50'
+                              : 'border-slate-200 bg-slate-100/70 text-slate-700 hover:bg-slate-200 hover:text-slate-900'
                           }`}
                         >
                           <div className="text-xs font-bold">{t.label}</div>
@@ -744,8 +744,8 @@ export default function PrinterConfigModal({
                     })}
                   </div>
                   {labelType === 5 && (
-                    <div className="text-[10px] text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg p-2 mt-2 flex items-start gap-1.5">
-                      <Sparkles size={12} className="text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2 mt-2 flex items-start gap-1.5">
+                      <Sparkles size={12} className="text-amber-600 shrink-0 mt-0.5" />
                       <span>
                         <strong>Mode Stiker Transparan Aktif:</strong> Mengaktifkan deteksi sensor stiker bening dan boost pemanas thermal agar hasil cetak pekat (tidak transparan/pudar) dan kertas berhenti tepat di celah potong (gap).
                       </span>
@@ -756,8 +756,8 @@ export default function PrinterConfigModal({
                 {/* Safe Margin Selection */}
                 <div>
                   <div className="flex items-center justify-between text-[11px] mb-1.5">
-                    <span className="font-semibold text-slate-300">Margin Aman (Safe Margin):</span>
-                    <span className="text-purple-300 font-bold font-mono">
+                    <span className="font-semibold text-slate-700">Margin Aman (Safe Margin):</span>
+                    <span className="text-rose-700 font-bold font-mono">
                       {marginMm === 0 ? '0 mm (Tanpa Margin)' : `${marginMm} mm`}
                     </span>
                   </div>
@@ -765,7 +765,7 @@ export default function PrinterConfigModal({
                     {[
                       { val: 0, label: '0 mm' },
                       { val: 1.0, label: '1.0 mm' },
-                      { val: 1.5, label: '1.5 mm ✨' },
+                      { val: 1.5, label: '1.5 mm ' },
                       { val: 2.0, label: '2.0 mm' },
                       { val: 3.0, label: '3.0 mm' }
                     ].map((m) => {
@@ -777,8 +777,8 @@ export default function PrinterConfigModal({
                           onClick={() => onUpdateConfig({ bluetoothMarginMm: m.val })}
                           className={`py-1.5 px-1 rounded-xl border text-center text-xs font-bold transition-all cursor-pointer ${
                             isSel
-                              ? 'border-purple-500 bg-purple-600 text-white shadow-2xs ring-1 ring-purple-400/50'
-                              : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 hover:text-white'
+                              ? 'border-rose-500 bg-rose-600 text-white shadow-2xs ring-1 ring-rose-400/50'
+                              : 'border-slate-200 bg-slate-100/70 text-slate-700 hover:bg-slate-200 hover:text-slate-900'
                           }`}
                         >
                           {m.label}
@@ -786,26 +786,26 @@ export default function PrinterConfigModal({
                       );
                     })}
                   </div>
-                  <div className="text-[10px] text-slate-400 mt-1.5 flex items-center gap-1">
+                  <div className="text-[10px] text-slate-500 mt-1.5 flex items-center gap-1">
                     <ShieldCheck size={12} className="text-emerald-400 shrink-0" />
                     <span>Mencegah gambar terpotong lekukan sudut die-cut dan sensor celah printer.</span>
                   </div>
                 </div>
 
                 {/* Orientasi Cetak Stiker */}
-                <div className="pt-2 border-t border-slate-700/60">
+                <div className="pt-2 border-t border-slate-200/60">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[11px] font-semibold text-slate-300 flex items-center gap-1">
-                      <Compass size={12} className="text-purple-400" />
+                    <span className="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
+                      <Compass size={12} className="text-rose-400" />
                       <span>Orientasi Cetak Stiker:</span>
                     </span>
-                    <span className="text-[10px] font-bold text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded-full font-mono">
-                      {printOrientation === 'portrait' ? 'Portrait (Tegak)' : printOrientation === 'landscape' ? 'Landscape (Mendatar)' : 'Otomatis ✨'}
+                    <span className="text-[10px] font-bold text-rose-700 bg-rose-500/15 px-2 py-0.5 rounded-full font-mono">
+                      {printOrientation === 'portrait' ? 'Portrait (Tegak)' : printOrientation === 'landscape' ? 'Landscape (Mendatar)' : 'Otomatis '}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[
-                      { id: 'auto', label: 'Otomatis ✨', desc: 'Sesuai Rasio' },
+                      { id: 'auto', label: 'Otomatis ', desc: 'Sesuai Rasio' },
                       { id: 'portrait', label: 'Portrait', desc: 'Tegak' },
                       { id: 'landscape', label: 'Landscape', desc: 'Mendatar' }
                     ].map((o) => {
@@ -817,8 +817,8 @@ export default function PrinterConfigModal({
                           onClick={() => onUpdateConfig({ printOrientation: o.id })}
                           className={`p-2 rounded-xl border text-center transition-all cursor-pointer ${
                             isSel
-                              ? 'border-purple-500 bg-purple-600 text-white font-extrabold shadow-sm ring-1 ring-purple-400/50'
-                              : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 hover:text-white'
+                              ? 'border-rose-500 bg-rose-600 text-white font-extrabold shadow-sm ring-1 ring-rose-400/50'
+                              : 'border-slate-200 bg-slate-100/70 text-slate-700 hover:bg-slate-200 hover:text-slate-900'
                           }`}
                         >
                           <div className="text-xs font-bold">{o.label}</div>
@@ -830,9 +830,9 @@ export default function PrinterConfigModal({
                 </div>
 
                 {/* Fit Mode & Auto-Rotate */}
-                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-700/60">
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-200/60">
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                    <label className="text-[11px] font-semibold text-slate-700 block mb-1">
                       Penyesuaian Stiker:
                     </label>
                     <div className="grid grid-cols-2 gap-1">
@@ -841,20 +841,19 @@ export default function PrinterConfigModal({
                         onClick={() => onUpdateConfig({ bluetoothFitMode: 'fit' })}
                         className={`py-1.5 px-1 rounded-lg border text-[10px] font-bold text-center transition-all cursor-pointer ${
                           fitMode === 'fit'
-                            ? 'border-purple-500 bg-purple-600 text-white'
-                            : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            ? 'border-rose-500 bg-rose-600 text-white'
+                            : 'border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200'
                         }`}
                         title="Muat Utuh: 100% foto tampil utuh tanpa terpotong"
                       >
-                        Muat Utuh ✨
-                      </button>
+                        Muat Utuh </button>
                       <button
                         type="button"
                         onClick={() => onUpdateConfig({ bluetoothFitMode: 'cover' })}
                         className={`py-1.5 px-1 rounded-lg border text-[10px] font-bold text-center transition-all cursor-pointer ${
                           fitMode === 'cover'
-                            ? 'border-purple-500 bg-purple-600 text-white'
-                            : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            ? 'border-rose-500 bg-rose-600 text-white'
+                            : 'border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200'
                         }`}
                         title="Penuh: Mengisi stiker sampai tepi batas aman"
                       >
@@ -864,7 +863,7 @@ export default function PrinterConfigModal({
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">
+                    <label className="text-[11px] font-semibold text-slate-700 block mb-1">
                       Rotasi Otomatis (90°):
                     </label>
                     <button
@@ -872,26 +871,26 @@ export default function PrinterConfigModal({
                       onClick={() => onUpdateConfig({ bluetoothAutoRotate: !autoRotate })}
                       className={`w-full py-1.5 px-2 rounded-lg border text-[10px] font-bold text-center transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                         autoRotate
-                          ? 'border-purple-500 bg-purple-500/20 text-purple-200'
-                          : 'border-slate-700 bg-slate-800 text-slate-400 hover:bg-slate-700'
+                          ? 'border-rose-500 bg-rose-500/15 text-rose-700'
+                          : 'border-slate-200 bg-slate-100 text-slate-500 hover:bg-slate-200'
                       }`}
                       title="Otomatis merotasi foto agar memaksimalkan bidang stiker"
                     >
-                      <RotateCw size={12} className={autoRotate ? 'text-purple-400' : 'text-slate-500'} />
-                      <span>{autoRotate ? 'Aktif (Maksimal ✨)' : 'Nonaktif'}</span>
+                      <RotateCw size={12} className={autoRotate ? 'text-rose-400' : 'text-slate-500'} />
+                      <span>{autoRotate ? 'Aktif (Maksimal )' : 'Nonaktif'}</span>
                     </button>
                   </div>
                 </div>
               </div>
 
               {/* 3. Kualitas Cetak & Kecerahan Foto Thermal */}
-              <div className="p-3.5 bg-slate-800/60 rounded-2xl border border-slate-700/80 flex flex-col gap-3">
+              <div className="p-3.5 bg-slate-100 rounded-2xl border border-slate-200 flex flex-col gap-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <Sparkles size={13} className="text-amber-400" />
+                  <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                    <Sparkles size={13} className="text-rose-500" />
                     <span>Kualitas Foto Thermal (Anti-Gelap)</span>
                   </span>
-                  <span className="text-[10px] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 rounded-full font-mono">
+                  <span className="text-[10px] font-semibold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full font-mono">
                     Atkinson Tone Mapping
                   </span>
                 </div>
@@ -899,23 +898,14 @@ export default function PrinterConfigModal({
                 {/* Kecerahan & Kontras Preset */}
                 <div>
                   <div className="flex items-center justify-between text-[11px] mb-1.5">
-                    <span className="font-semibold text-slate-300">Kecerahan Wajah & Kontras:</span>
-                    <span className="text-amber-300 font-bold font-mono">
-                      {brightnessPreset === 'asli'
-                        ? 'Asli / Alami (0, G1.15) ✨ [Hasil Kiri]'
-                        : brightnessPreset === 'seimbang'
-                        ? 'Normal (+15, G1.5)'
-                        : brightnessPreset === 'terang'
-                        ? 'Cerah (+22, G1.75) [Hasil Kanan]'
-                        : 'Maksimal (+35, G1.9)'}
-                    </span>
+                    <span className="font-semibold text-slate-700">Kecerahan Wajah &amp; Kontras</span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                     {[
-                      { id: 'asli', label: 'Asli ✨ (Kiri)', b: 0, g: 1.15 },
-                      { id: 'seimbang', label: 'Normal (+15)', b: 15, g: 1.5 },
-                      { id: 'terang', label: 'Cerah / Kiosk ✨ (+22)', b: 22, g: 1.75 },
-                      { id: 'ekstra_terang', label: 'Maksimal (+35)', b: 35, g: 1.9 }
+                      { id: 'asli', label: 'Asli', sub: '0 · G1.15', b: 0, g: 1.15 },
+                      { id: 'seimbang', label: 'Normal', sub: '+15 · G1.5', b: 15, g: 1.5 },
+                      { id: 'terang', label: 'Cerah', sub: '+22 · G1.75', b: 22, g: 1.75 },
+                      { id: 'ekstra_terang', label: 'Maksimal', sub: '+35 · G1.9', b: 35, g: 1.9 }
                     ].map((p) => {
                       const isSel = brightnessPreset === p.id;
                       return (
@@ -927,13 +917,14 @@ export default function PrinterConfigModal({
                             bluetoothBrightness: p.b,
                             bluetoothGamma: p.g
                           })}
-                          className={`py-1.5 px-1 rounded-xl border text-center text-xs font-bold transition-all cursor-pointer ${
+                          className={`py-2 px-2 rounded-xl border text-center transition-all cursor-pointer ${
                             isSel
-                              ? 'border-amber-500 bg-amber-600 text-white shadow-2xs ring-1 ring-amber-400/50'
-                              : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 hover:text-white'
+                              ? 'border-rose-500 bg-rose-600 text-white shadow-2xs'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                           }`}
                         >
-                          {p.label}
+                          <div className="text-xs font-bold leading-tight">{p.label}</div>
+                          <div className={`text-[10px] font-mono mt-0.5 ${isSel ? 'text-rose-100' : 'text-slate-500'}`}>{p.sub}</div>
                         </button>
                       );
                     })}
@@ -943,16 +934,13 @@ export default function PrinterConfigModal({
                 {/* Tingkat Panas Head Printer (Density) */}
                 <div>
                   <div className="flex items-center justify-between text-[11px] mb-1.5">
-                    <span className="font-semibold text-slate-300">Panas Head Printer (Density):</span>
-                    <span className="text-amber-300 font-bold font-mono">
-                      {density === 1 ? '1 - Halus (Foto)' : density === 2 ? '2 - Sedang ✨ (Rekomendasi)' : '3 - Pekat (Teks)'}
-                    </span>
+                    <span className="font-semibold text-slate-700">Panas Head Printer (Density)</span>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     {[
-                      { val: 1, label: '1 - Halus (Foto)' },
-                      { val: 2, label: '2 - Sedang ✨ (Rekomendasi)' },
-                      { val: 3, label: '3 - Pekat (Teks)' }
+                      { val: 1, label: '1 · Halus', sub: 'Foto' },
+                      { val: 2, label: '2 · Sedang', sub: 'Disarankan' },
+                      { val: 3, label: '3 · Pekat', sub: 'Teks' }
                     ].map((d) => {
                       const isSel = density === d.val;
                       return (
@@ -960,13 +948,14 @@ export default function PrinterConfigModal({
                           key={d.val}
                           type="button"
                           onClick={() => onUpdateConfig({ bluetoothDensity: d.val })}
-                          className={`py-1.5 px-1.5 rounded-xl border text-center text-xs font-bold transition-all cursor-pointer ${
+                          className={`py-2 px-2 rounded-xl border text-center transition-all cursor-pointer ${
                             isSel
-                              ? 'border-amber-500 bg-amber-600 text-white shadow-2xs ring-1 ring-amber-400/50'
-                              : 'border-slate-700 bg-slate-800/70 text-slate-300 hover:bg-slate-700 hover:text-white'
+                              ? 'border-rose-500 bg-rose-600 text-white shadow-2xs'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:text-slate-900'
                           }`}
                         >
-                          {d.label}
+                          <div className="text-xs font-bold leading-tight">{d.label}</div>
+                          <div className={`text-[10px] mt-0.5 ${isSel ? 'text-rose-100' : 'text-slate-500'}`}>{d.sub}</div>
                         </button>
                       );
                     })}
@@ -974,31 +963,31 @@ export default function PrinterConfigModal({
                 </div>
 
                 {/* Dithering & Penajaman Tepi */}
-                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-700/60">
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/80">
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                      Dithering:
+                    <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                      Dithering
                     </label>
                     <div className="grid grid-cols-2 gap-1">
                       <button
                         type="button"
                         onClick={() => onUpdateConfig({ bluetoothDither: 'atkinson' })}
-                        className={`py-1.5 px-1 rounded-lg border text-[10px] font-bold text-center transition-all cursor-pointer ${
+                        className={`py-1.5 px-1 rounded-lg border text-[11px] font-semibold text-center transition-all cursor-pointer ${
                           ditherMethod === 'atkinson'
-                            ? 'border-amber-500 bg-amber-600 text-white'
-                            : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            ? 'border-rose-500 bg-rose-600 text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                         }`}
                         title="Atkinson Halftone: Tajam dan bersih untuk foto wajah"
                       >
-                        Atkinson ✨
+                        Atkinson
                       </button>
                       <button
                         type="button"
                         onClick={() => onUpdateConfig({ bluetoothDither: 'floyd_steinberg' })}
-                        className={`py-1.5 px-1 rounded-lg border text-[10px] font-bold text-center transition-all cursor-pointer ${
+                        className={`py-1.5 px-1 rounded-lg border text-[11px] font-semibold text-center transition-all cursor-pointer ${
                           ditherMethod === 'floyd_steinberg'
-                            ? 'border-amber-500 bg-amber-600 text-white'
-                            : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700'
+                            ? 'border-rose-500 bg-rose-600 text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                         }`}
                         title="Floyd-Steinberg: Gradasi lembut"
                       >
@@ -1008,16 +997,16 @@ export default function PrinterConfigModal({
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-300 block mb-1">
-                      Penajaman Tepi:
+                    <label className="text-[11px] font-semibold text-slate-700 block mb-1">
+                      Penajaman Tepi
                     </label>
                     <button
                       type="button"
                       onClick={() => onUpdateConfig({ bluetoothSharpen: !sharpen })}
                       className={`w-full py-1.5 px-2 rounded-lg border text-[10px] font-bold text-center transition-all cursor-pointer ${
                         sharpen
-                          ? 'border-amber-500 bg-amber-500/20 text-amber-200'
-                          : 'border-slate-700 bg-slate-800 text-slate-400 hover:bg-slate-700'
+                          ? 'border-amber-500 bg-amber-50 text-amber-800'
+                          : 'border-slate-200 bg-slate-100 text-slate-500 hover:bg-slate-200'
                       }`}
                     >
                       {sharpen ? 'Aktif (Mata & Garis Tajam)' : 'Nonaktif'}
@@ -1031,7 +1020,7 @@ export default function PrinterConfigModal({
                 <button
                   type="button"
                   onClick={handleResetDefaults}
-                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                   title="Kembalikan semua nilai ke pengaturan awal optimal"
                 >
                   <RotateCcw size={13} />
@@ -1041,7 +1030,7 @@ export default function PrinterConfigModal({
                 <button
                   type="button"
                   onClick={handleSaveAndClose}
-                  className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-purple-600 hover:bg-purple-700 rounded-xl shadow-xs transition-colors cursor-pointer active:scale-98"
+                  className="flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-xs transition-colors cursor-pointer active:scale-98"
                 >
                   <Check size={14} />
                   <span>Tutup & Terapkan</span>

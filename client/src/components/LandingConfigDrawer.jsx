@@ -711,25 +711,6 @@ export default function LandingConfigDrawer({
                       </div>
                     )}
 
-                    {/* Local Photobooth Agent URL (Direct LAN SSE trigger & HD photo serve) */}
-                    <div className="pt-2">
-                      <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                        Local Photobooth Agent URL (Opsional)
-                      </label>
-                      <input
-                        type="url"
-                        value={localAgentUrl}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setLocalAgentUrl(val);
-                          try {
-                            window.localStorage.setItem('photobooth:localAgentUrl', val.trim().replace(/\/+$/, ''));
-                          } catch {}
-                        }}
-                        placeholder="http://192.168.1.50:8088"
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
-                      />
-                    </div>
                   </>
                 )}
               </div>
@@ -739,7 +720,7 @@ export default function LandingConfigDrawer({
                 <button
                   type="button"
                   onClick={() => setActiveTab('media_theme')}
-                  className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer ${
+                  className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 ${
                     activeTab === 'media_theme'
                       ? 'border-rose-500 text-rose-600 bg-white shadow-2xs'
                       : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -751,7 +732,7 @@ export default function LandingConfigDrawer({
                 <button
                   type="button"
                   onClick={() => setActiveTab('printer')}
-                  className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer ${
+                  className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-2.5 text-xs font-semibold rounded-t-lg border-b-2 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 ${
                     activeTab === 'printer'
                       ? 'border-rose-500 text-rose-600 bg-white shadow-2xs'
                       : 'border-transparent text-slate-500 hover:text-slate-800'
@@ -1004,9 +985,6 @@ export default function LandingConfigDrawer({
                             <HardDrive size={13} className="text-rose-500" />
                             <span>Unggah Video / Gambar</span>
                           </div>
-                          <span className="text-[9px] font-semibold text-slate-500 bg-slate-200/70 px-2 py-0.5 rounded-full flex items-center gap-1">
-                            <Database size={9} /> Chunking 512KB
-                          </span>
                         </div>
 
                         {/* Status Video Aktif Tersimpan */}
@@ -1312,31 +1290,24 @@ export default function LandingConfigDrawer({
                 {/* TAB 2: KONFIGURASI PRINTER */}
                 {activeTab === 'printer' && (
                   <div className="space-y-5">
-                    {/* Status Layanan Cetak */}
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0">
-                          <Printer size={16} />
-                        </div>
-                        <div>
-                          <div className="text-xs font-bold text-emerald-950 flex items-center gap-1.5">
-                            <span>Layanan Cetak Photobooth</span>
-                            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-                          </div>
-                          <div className="text-[10px] text-emerald-700">
-                            {config.printMethod === 'bluetooth'
-                              ? (config.bluetoothDeviceName ? `Web Bluetooth (${config.bluetoothDeviceName})` : 'Web Bluetooth: Siap Dipasangkan')
-                              : config.printMethod === 'agent'
-                              ? (agentStatus.connected ? `Photobooth Agent Online (${config.printerName || 'EPSON L3250 Series'})` : 'Photobooth Agent: Menunggu Koneksi')
-                              : config.printMethod === 'browser'
-                              ? 'Dialog Browser: window.print()'
-                              : 'Kiosk Silent: Siap Mencetak (/api/print)'}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
-                        Online
-                      </span>
+                    {/* URL Local Photobooth Agent (Direct LAN SSE trigger, camera & printer) */}
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        URL Local Photobooth Agent (opsional)
+                      </label>
+                      <input
+                        type="url"
+                        value={localAgentUrl}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setLocalAgentUrl(val);
+                          try {
+                            window.localStorage.setItem('photobooth:localAgentUrl', val.trim().replace(/\/+$/, ''));
+                          } catch {}
+                        }}
+                        placeholder="https://192.168.1.50:8088"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-rose-500"
+                      />
                     </div>
 
                     {/* Metode & Otomatisasi Cetak */}
@@ -1385,7 +1356,7 @@ export default function LandingConfigDrawer({
                             <Printer size={12} className="text-emerald-600" /> Print Agent
                           </div>
                           <div className="text-[10px] text-slate-500 mt-0.5">
-                            Silent Epson L3251 via Windows Relay
+                            Cetak otomatis via Photobooth Agent
                           </div>
                         </button>
 
@@ -1501,14 +1472,14 @@ export default function LandingConfigDrawer({
 
                       {/* Bluetooth Pairing & Printer Config Card */}
                       {config.printMethod === 'bluetooth' && (
-                        <div className="p-3 bg-purple-50/60 border border-purple-200 rounded-xl space-y-2.5 animate-fade-in">
+                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5 animate-fade-in">
                           <div className="flex flex-col items-start justify-between">
                             <div>
-                              <div className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
-                                <Sparkles size={13} className="text-purple-600" />
+                              <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                <Sparkles size={13} className="text-rose-500" />
                                 <span>Printer Bluetooth & Thermal</span>
                               </div>
-                              <div className="text-[10px] text-purple-700/80 mt-0.5">
+                              <div className="text-[10px] text-slate-500 mt-0.5">
                                 {config.bluetoothDeviceName ? `Terhubung ke: ${config.bluetoothDeviceName}` : 'Niimbot B21/B21S / Printer Thermal Bluetooth'}
                               </div>
                             </div>
@@ -1527,44 +1498,39 @@ export default function LandingConfigDrawer({
                           )}
 
                           {/* Quick Model Selector */}
-                          <div className="pt-2 border-t border-purple-200/80">
-                            <div className="flex items-center justify-between mb-1.5">
-                              <span className="text-[11px] font-bold text-purple-900 flex items-center gap-1">
-                                <Printer size={12} className="text-purple-600" />
-                                <span>Model Printer:</span>
-                              </span>
-                              <span className="text-[10px] font-bold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-full font-mono border border-purple-200">
-                                {getPrinterProfile(config.printerModelPreset || 'b1_pro', config.bluetoothDeviceName).label} ({getPrinterProfile(config.printerModelPreset || 'b1_pro', config.bluetoothDeviceName).dpi} DPI)
-                              </span>
-                            </div>
+                          <div className="pt-2 border-t border-slate-200/80">
+                            <label className="text-[11px] font-semibold text-slate-700 flex items-center gap-1 mb-1.5">
+                              <Printer size={12} className="text-slate-500" />
+                              <span>Model Printer</span>
+                            </label>
                             <select
                               value={config.printerModelPreset || 'b1_pro'}
                               onChange={(e) => {
                                 onUpdateConfig({ printerModelPreset: e.target.value });
                                 bluetoothPrinter.setPrinterModel(e.target.value);
                               }}
-                              className="w-full text-xs font-semibold bg-white border border-purple-300 rounded-lg px-2.5 py-1.5 text-purple-950 focus:outline-none focus:ring-1 focus:ring-purple-500 cursor-pointer"
+                              className="w-full text-xs font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
                             >
                               {PRINTER_MODEL_OPTIONS.map((m) => (
                                 <option key={m.id} value={m.id}>
-                                  {m.label} ({m.desc})
+                                  {m.label.replace(/\s*✨\s*/g, ' ').trim()} ({m.desc})
                                 </option>
                               ))}
                             </select>
                           </div>
 
                           {/* Quick Specs & Tombol Konfigurasi Form Modal Lengkap */}
-                          <div className="pt-2 border-t border-purple-200/80 flex items-center justify-between gap-2 flex-wrap">
-                            <div className="flex items-center gap-1.5 text-[11px] text-purple-900 font-medium">
-                              <span className="px-2 py-0.5 rounded-full bg-purple-100 border border-purple-200 font-bold font-mono text-[10px]">
+                          <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-600 font-medium">
+                              <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-semibold font-mono text-[10px] text-slate-800">
                                 {config.bluetoothLabelSize === 'continuous' ? 'Continuous Roll' : `${config.bluetoothLabelWidthMm || 50}×${config.bluetoothLabelHeightMm || 30} mm`}
                               </span>
                               <span>•</span>
-                              <span className="text-purple-800 font-semibold">
+                              <span>
                                 Margin: {config.bluetoothMarginMm ?? 1.5} mm
                               </span>
                               <span>•</span>
-                              <span className="text-purple-800 font-semibold">
+                              <span>
                                 Atkinson Halftone
                               </span>
                             </div>
@@ -1576,34 +1542,15 @@ export default function LandingConfigDrawer({
                                   onOpenPrinterConfig();
                                 }
                               }}
-                              className="px-3 py-1.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-all hover:shadow-md active:scale-98"
+                              className="w-full sm:w-auto px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition-colors active:scale-98"
                               title="Buka form modal konfigurasi printer dan label stiker lengkap"
                             >
-                              <Maximize2 size={13} />
+                              <Maximize2 size={13} className="text-slate-500" />
                               <span>Konfigurasi Ukuran & Kualitas Printer</span>
                             </button>
                           </div>
                         </div>
                       )}
-
-                      {/* Auto-Print on Session Completion */}
-                      <div className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <div>
-                          <div className="text-xs font-bold text-slate-800">Cetak Otomatis (Auto-Print)</div>
-                          <div className="text-[10px] text-slate-500">
-                            Langsung cetak lembar foto saat tamu tiba di halaman hasil
-                          </div>
-                        </div>
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={Boolean(config.autoPrint)}
-                            onChange={() => onUpdateConfig({ autoPrint: !config.autoPrint })}
-                            className="sr-only peer"
-                          />
-                          <div className="w-9 h-5 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-rose-500"></div>
-                        </label>
-                      </div>
 
                       {/* Tombol Uji Coba Cetak (Test Print) */}
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 pt-2.5">
@@ -1701,7 +1648,7 @@ export default function LandingConfigDrawer({
                                   onOpenFrameManager();
                                 }
                               }}
-                              className="w-full py-2.5 px-3.5 bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white font-bold text-xs rounded-xl shadow-xs hover:shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                              className="w-full py-2.5 px-3.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
                             >
                               <Layers size={14} />
                               <span>Buka Kelola Frame (Tampilan Luas)</span>

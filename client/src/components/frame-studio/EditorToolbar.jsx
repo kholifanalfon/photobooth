@@ -1,5 +1,5 @@
 import React from 'react';
-import { Grid, Eye, EyeOff, Layers } from 'lucide-react';
+import { Grid, Eye, EyeOff, Layers, PanelLeft, PanelRight } from 'lucide-react';
 
 export function EditorToolbar({
   showGrid,
@@ -11,11 +11,30 @@ export function EditorToolbar({
   setShowPlaceholders,
   frameOpacity,
   setFrameOpacity,
+  showLeftSidebar = true,
+  onToggleLeftSidebar,
+  showRightSidebar = true,
+  onToggleRightSidebar,
 }) {
   return (
-    <div className="h-12 bg-white border-b border-zinc-200 px-3 sm:px-6 flex items-center justify-between text-zinc-900 shrink-0 gap-3 z-40 text-xs">
-      <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-        <div className="flex items-center bg-zinc-100 rounded-lg px-2.5 py-1 gap-1.5 focus-within:ring-2 focus-within:ring-rose-400 min-h-[30px]">
+    <div className="h-10 bg-white border-b border-zinc-200 px-3 flex items-center justify-between text-zinc-900 shrink-0 gap-2 z-40 text-[11px]">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {onToggleLeftSidebar && (
+          <button
+            type="button"
+            onClick={onToggleLeftSidebar}
+            className={`hidden lg:flex p-1 h-7 w-7 rounded-md border cursor-pointer transition-colors items-center justify-center ${
+              showLeftSidebar
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-700'
+                : 'bg-zinc-100 border-zinc-200 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200'
+            }`}
+            title={showLeftSidebar ? 'Sembunyikan Sidebar Layer' : 'Tampilkan Sidebar Layer'}
+            aria-pressed={showLeftSidebar}
+          >
+            <PanelLeft size={13} />
+          </button>
+        )}
+        <div className="flex items-center bg-zinc-100 rounded-md px-2 h-7 gap-1 focus-within:ring-2 focus-within:ring-rose-400">
           <Grid size={13} className={showGrid ? 'text-rose-600 shrink-0' : 'text-zinc-500 shrink-0'} />
           <select
             value={showGrid ? gridSize : 'off'}
@@ -41,7 +60,7 @@ export function EditorToolbar({
         <button
           type="button"
           onClick={() => setShowPlaceholders(!showPlaceholders)}
-          className={`px-2.5 py-1 min-h-[30px] rounded-lg border cursor-pointer transition-colors flex items-center gap-1.5 text-xs font-medium focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:outline-none ${
+          className={`px-2 h-7 rounded-md border cursor-pointer transition-colors flex items-center gap-1 text-[11px] font-medium focus-visible:ring-2 focus-visible:ring-rose-400 focus-visible:outline-none ${
             showPlaceholders
               ? 'bg-rose-500/15 border-rose-500/30 text-rose-700 shadow-2xs'
               : 'bg-zinc-100 border-zinc-200 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200'
@@ -54,24 +73,41 @@ export function EditorToolbar({
         </button>
       </div>
 
-      {frameImageUrl && (
-        <div className="hidden sm:flex items-center gap-2 bg-zinc-50 border border-zinc-200 px-2.5 py-1 rounded-lg text-xs text-zinc-700 min-h-[30px]">
-          <Layers size={13} className="text-rose-600 shrink-0" />
-          <span className="text-[11px] font-medium text-zinc-500">Opasitas Frame:</span>
-          <input
-            type="range"
-            min={10}
-            max={100}
-            value={frameOpacity}
-            onChange={(e) => setFrameOpacity(Number(e.target.value))}
-            className="w-20 accent-rose-500 cursor-pointer"
-            aria-label="Atur Opasitas Frame Artwork"
-          />
-          <span className="font-mono tabular-nums text-zinc-800 min-w-[32px] text-right font-semibold text-[11px]">
-            {frameOpacity}%
-          </span>
-        </div>
-      )}
+      <div className="flex items-center gap-1.5">
+        {frameImageUrl && (
+          <div className="hidden sm:flex items-center gap-1.5 bg-zinc-50 border border-zinc-200 px-2 h-7 rounded-md text-[11px] text-zinc-700">
+            <Layers size={12} className="text-rose-600 shrink-0" />
+            <span className="text-[11px] font-medium text-zinc-500">Opasitas:</span>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              value={frameOpacity}
+              onChange={(e) => setFrameOpacity(Number(e.target.value))}
+              className="w-16 accent-rose-500 cursor-pointer"
+              aria-label="Atur Opasitas Frame Artwork"
+            />
+            <span className="font-mono tabular-nums text-zinc-800 min-w-[30px] text-right font-semibold text-[11px]">
+              {frameOpacity}%
+            </span>
+          </div>
+        )}
+        {onToggleRightSidebar && (
+          <button
+            type="button"
+            onClick={onToggleRightSidebar}
+            className={`hidden lg:flex p-1 h-7 w-7 rounded-md border cursor-pointer transition-colors items-center justify-center ${
+              showRightSidebar
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-700'
+                : 'bg-zinc-100 border-zinc-200 text-zinc-500 hover:text-zinc-900 hover:bg-zinc-200'
+            }`}
+            title={showRightSidebar ? 'Sembunyikan Inspektor Kanan' : 'Tampilkan Inspektor Kanan'}
+            aria-pressed={showRightSidebar}
+          >
+            <PanelRight size={13} />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

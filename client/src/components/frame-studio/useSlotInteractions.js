@@ -35,6 +35,7 @@ export function useSlotInteractions({
   MAX_ZOOM = 800,
 }) {
   const [isDragging, setIsDragging] = useState(false);
+  const [snapGuides, setSnapGuides] = useState([]);
 
   const handleSlotDragStart = (clientX, clientY, slotIndex) => {
     setSelectedSlotIndex(slotIndex);
@@ -67,20 +68,72 @@ export function useSlotInteractions({
       if (Math.abs(newX % snapDist) < 4) newX = Math.round(newX / snapDist) * snapDist;
       if (Math.abs(newY % snapDist) < 4) newY = Math.round(newY / snapDist) * snapDist;
 
-      const centerX = Math.round((canvasW - target.width) / 2);
-      if (Math.abs(newX - centerX) < 12) newX = centerX;
-      const centerY = Math.round((canvasH - target.height) / 2);
-      if (Math.abs(newY - centerY) < 12) newY = centerY;
+      const activeGuides = [];
+      const SNAP_THRESH = 10;
 
+      // 1. Canvas center (vertical & horizontal)
+      const centerX = Math.round((canvasW - target.width) / 2);
+      if (Math.abs(newX - centerX) < 12) {
+        newX = centerX;
+        activeGuides.push({ type: 'v', pos: canvasW / 2, kind: 'center' });
+      }
+      const centerY = Math.round((canvasH - target.height) / 2);
+      if (Math.abs(newY - centerY) < 12) {
+        newY = centerY;
+        activeGuides.push({ type: 'h', pos: canvasH / 2, kind: 'center' });
+      }
+
+      // 2. Other slots (edges & centers)
       latestSlotsRef.current.forEach((other, sIdx) => {
         if (sIdx === idx) return;
-        if (Math.abs(newX - other.x) < 8) newX = other.x;
         const otherRight = other.x + other.width;
-        if (Math.abs(newX + target.width - otherRight) < 8) newX = otherRight - target.width;
-        if (Math.abs(newY - other.y) < 8) newY = other.y;
         const otherBottom = other.y + other.height;
-        if (Math.abs(newY + target.height - otherBottom) < 8) newY = otherBottom - target.height;
+        const otherCx = other.x + other.width / 2;
+        const otherCy = other.y + other.height / 2;
+
+        // Vertical alignments
+        if (Math.abs(newX - other.x) < SNAP_THRESH) {
+          newX = other.x;
+          activeGuides.push({ type: 'v', pos: other.x, kind: 'object' });
+        } else if (Math.abs(newX + target.width - otherRight) < SNAP_THRESH) {
+          newX = otherRight - target.width;
+          activeGuides.push({ type: 'v', pos: otherRight, kind: 'object' });
+        } else if (Math.abs(newX + target.width / 2 - otherCx) < SNAP_THRESH) {
+          newX = Math.round(otherCx - target.width / 2);
+          activeGuides.push({ type: 'v', pos: otherCx, kind: 'object' });
+        }
+
+        // Horizontal alignments
+        if (Math.abs(newY - other.y) < SNAP_THRESH) {
+          newY = other.y;
+          activeGuides.push({ type: 'h', pos: other.y, kind: 'object' });
+        } else if (Math.abs(newY + target.height - otherBottom) < SNAP_THRESH) {
+          newY = otherBottom - target.height;
+          activeGuides.push({ type: 'h', pos: otherBottom, kind: 'object' });
+        } else if (Math.abs(newY + target.height / 2 - otherCy) < SNAP_THRESH) {
+          newY = Math.round(otherCy - target.height / 2);
+          activeGuides.push({ type: 'h', pos: otherCy, kind: 'object' });
+        }
       });
+
+      // 3. Equal canvas padding (top/bottom/left/right)
+      const padLeft = newX;
+      const padRight = canvasW - (newX + target.width);
+      const padTop = newY;
+      const padBottom = canvasH - (newY + target.height);
+
+      if (Math.abs(padLeft - padTop) < SNAP_THRESH && padTop > 0) {
+        activeGuides.push({ type: 'pad-left', size: padLeft });
+        activeGuides.push({ type: 'pad-top', size: padTop });
+      }
+      if (Math.abs(padRight - padTop) < SNAP_THRESH && padTop > 0) {
+        activeGuides.push({ type: 'pad-right', size: padRight });
+      }
+      if (Math.abs(padLeft - padBottom) < SNAP_THRESH && padBottom > 0) {
+        activeGuides.push({ type: 'pad-bottom', size: padBottom });
+      }
+
+      setSnapGuides(activeGuides);
 
       newX = Math.max(0, Math.min(canvasW - target.width, newX));
       newY = Math.max(0, Math.min(canvasH - target.height, newY));
@@ -107,6 +160,7 @@ export function useSlotInteractions({
       window.removeEventListener('touchend', onPointerUp, true);
       window.removeEventListener('blur', cleanup);
       setIsDragging(false);
+      setSnapGuides([]);
     };
 
     const onPointerUp = () => {
@@ -197,6 +251,7 @@ export function useSlotInteractions({
       window.removeEventListener('touchend', onPointerUp, true);
       window.removeEventListener('blur', cleanup);
       setIsDragging(false);
+      setSnapGuides([]);
     };
 
     const onPointerUp = () => {
@@ -392,6 +447,7 @@ export function useSlotInteractions({
 
   return {
     isDragging,
+    snapGuides,
     handleSlotDragStart,
     handleResizeStart,
   };

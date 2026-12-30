@@ -296,7 +296,7 @@ export function ditherCanvasFloydSteinberg(sourceCanvas, targetWidth = 384, opti
 export const PRINTER_MODEL_PROFILES = {
   b1_pro: {
     id: 'b1_pro',
-    label: 'Niimbot B1 Pro ✨',
+    label: 'Niimbot B1 Pro',
     desc: '300 DPI • 567 px • Protocol V4',
     modelId: 4097,
     dpi: 300,
