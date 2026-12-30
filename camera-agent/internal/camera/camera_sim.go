@@ -382,6 +382,7 @@ const cameraSimHTML = `<!doctype html>
       statusBox.textContent = 'Mengirim foto...';
 
       let dataUrl = '';
+      let captureSource = 'canvas';
       try {
         const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
         if (track && typeof ImageCapture !== 'undefined') {
@@ -393,9 +394,11 @@ const cameraSimHTML = `<!doctype html>
             reader.onerror = reject;
             reader.readAsDataURL(blob);
           });
+          captureSource = 'ImageCapture';
         }
       } catch (e) {
         dataUrl = '';
+        captureSource = 'canvas';
       }
       if (!dataUrl) {
         const w = video.videoWidth || 1280;
@@ -404,7 +407,9 @@ const cameraSimHTML = `<!doctype html>
         canvas.height = h;
         canvas.getContext('2d').drawImage(video, 0, 0, w, h);
         dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+        captureSource = 'canvas';
       }
+      statusBox.textContent = 'Mengirim foto (' + captureSource + ')...';
       if (flashEnabled) {
         await applyTorchState(false);
       }
@@ -427,8 +432,8 @@ const cameraSimHTML = `<!doctype html>
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         statusBox.className = 'status ok';
-        statusBox.textContent = 'Trigger & foto terkirim (' + shotId + ')';
-        addLog('Upload OK: ' + shotId + '.jpg', 'ok');
+        statusBox.textContent = 'Terkirim via ' + captureSource + ' (' + shotId + ')';
+        addLog('Upload OK [' + captureSource + ']: ' + shotId + '.jpg', 'ok');
       } catch (err) {
         statusBox.className = 'status err';
         statusBox.textContent = 'Gagal kirim: ' + err.message;
