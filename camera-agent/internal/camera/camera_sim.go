@@ -150,7 +150,11 @@ const cameraSimHTML = `<!doctype html>
         </div>
       </div>
       <div class="cam-bottom">
-        <button id="shutterBtn" class="shutter-round" aria-label="Foto"></button>
+        <div style="display:flex;align-items:center;gap:18px;">
+          <button id="galleryBtn" type="button" style="width:auto;margin:0;padding:10px 14px;border-radius:999px;background:rgba(24,24,27,.85);color:#fff;border:1px solid rgba(255,255,255,.25);font-size:12px;font-weight:600;">Galeri</button>
+          <button id="shutterBtn" class="shutter-round" aria-label="Foto"></button>
+        </div>
+        <input id="galleryInput" type="file" accept="image/*" style="display:none" />
         <div id="logBox" class="log-mini"></div>
       </div>
     </div>
@@ -181,6 +185,51 @@ const cameraSimHTML = `<!doctype html>
     const camModalClose = document.getElementById('camModalClose');
     const camModalList = document.getElementById('camModalList');
     const shutterBtn = document.getElementById('shutterBtn');
+    const galleryBtn = document.getElementById('galleryBtn');
+    const galleryInput = document.getElementById('galleryInput');
+
+    if (galleryBtn && galleryInput) {
+      galleryBtn.addEventListener('click', () => galleryInput.click());
+      galleryInput.addEventListener('change', async () => {
+        const file = galleryInput.files && galleryInput.files[0];
+        galleryInput.value = '';
+        if (!file) return;
+        statusBox.className = 'cam-pill';
+        statusBox.textContent = 'Mengirim dari galeri (' + Math.round(file.size / 1024) + ' KB)...';
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const shotId = 'sim-' + Date.now();
+          await fetch('/sim/trigger', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ shotId })
+          });
+          const res = await fetch('/sim/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              shotId,
+              filename: shotId + '.jpg',
+              imageData: dataUrl,
+              source: 'gallery'
+            })
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          statusBox.className = 'status ok';
+          statusBox.textContent = 'Terkirim via gallery (' + Math.round(file.size / 1024) + ' KB)';
+          addLog('Upload OK [gallery]: ' + shotId + '.jpg (' + Math.round(file.size / 1024) + ' KB)', 'ok');
+        } catch (err) {
+          statusBox.className = 'status err';
+          statusBox.textContent = 'Gagal kirim galeri: ' + err.message;
+          addLog('Gallery error: ' + err.message, 'err');
+        }
+      });
+    }
     const stopBtn = document.getElementById('stopBtn');
     let stream = null;
     let sse = null;
