@@ -28,6 +28,22 @@ After running `./build.sh`, build OS installers from `camera-agent/`:
 - **macOS (`.dmg` / `.pkg`, run on macOS)**: `./installer/build-macos-dmg.sh` or `./installer/build-macos-pkg.sh`
 - **Windows (`.exe`)**: compile `installer/photobooth.iss` (Inno Setup) or `installer/photobooth.nsi` (NSIS)
 
+## Upload Release
+
+Requires the GitHub CLI (`gh`) authenticated with the repository:
+
+```bash
+cd camera-agent
+
+# Default tag: photobooth-agent-v1.0.0
+./upload-release.sh
+
+# Or specify a custom tag
+./upload-release.sh photobooth-agent-v1.0.1
+```
+
+Removes existing assets on the release tag and uploads all available binaries and installers from `dist/`.
+
 ## Run
 
 - **GUI mode (default when built with `-tags gui`):**
