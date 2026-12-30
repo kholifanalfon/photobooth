@@ -381,15 +381,33 @@ const cameraSimHTML = `<!doctype html>
       statusBox.className = 'cam-pill';
       statusBox.textContent = 'Mengirim foto...';
 
-      const w = video.videoWidth || 1280;
-      const h = video.videoHeight || 720;
-      canvas.width = w;
-      canvas.height = h;
-      canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+      let dataUrl = '';
+      try {
+        const track = stream && stream.getVideoTracks ? stream.getVideoTracks()[0] : null;
+        if (track && typeof ImageCapture !== 'undefined') {
+          const ic = new ImageCapture(track);
+          const blob = await ic.takePhoto();
+          dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        }
+      } catch (e) {
+        dataUrl = '';
+      }
+      if (!dataUrl) {
+        const w = video.videoWidth || 1280;
+        const h = video.videoHeight || 720;
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(video, 0, 0, w, h);
+        dataUrl = canvas.toDataURL('image/jpeg', 0.95);
+      }
       if (flashEnabled) {
         await applyTorchState(false);
       }
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
       const shotId = 'sim-' + Date.now();
 
       try {
