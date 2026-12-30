@@ -205,7 +205,7 @@ func buildDeviceInfoPayload() []byte {
 	addU16(100) // VendorExtensionVersion
 	b = append(b, ptpString(p.FriendlyName)...)
 	addU16(0) // FunctionalMode
-	addU16Arr([]uint16{ptpOpGetDeviceInfo, ptpOpOpenSession, ptpOpCloseSession, ptpOpInitiateCapture})
+	addU16Arr([]uint16{ptpOpGetDeviceInfo, ptpOpOpenSession, ptpOpCloseSession, 0x1004, ptpOpInitiateCapture})
 	addU16Arr(nil) // EventsSupported
 	addU16Arr(nil) // DevicePropertiesSupported
 	addU16Arr([]uint16{0x3801}) // CaptureFormats: JPEG

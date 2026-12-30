@@ -3,9 +3,13 @@
 package main
 
 import (
+	"crypto/tls"
 	_ "embed"
 	"fmt"
+	"image/jpeg"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -212,26 +216,81 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	}
 
 	buildDashboard := func() fyne.CanvasObject {
-		// Left: matte viewfinder placeholder + toggle + exposure specs + Test capture
+		// Left: matte viewfinder placeholder + live canvas.Image + toggle
 		frameBg := canvas.NewRectangle(colorRail)
 		frameBg.SetMinSize(fyne.NewSize(460, 280))
 		frameTitle := canvas.NewText("Live viewfinder paused (hemat RAM/CPU)", colorStone)
 		frameTitle.TextSize = 13
 		frameTitle.Alignment = fyne.TextAlignCenter
+		previewImg := &canvas.Image{FillMode: canvas.ImageFillContain}
+		previewImg.Hide()
 		viewfinder := container.NewStack(
 			frameBg,
+			previewImg,
 			container.NewCenter(frameTitle),
 		)
 
+		var previewStop chan struct{}
+		stopPreview := func() {
+			if previewStop != nil {
+				close(previewStop)
+				previewStop = nil
+			}
+		}
+
 		livePreviewCheck := widget.NewCheck("Live preview", func(enabled bool) {
+			stopPreview()
 			if enabled {
-				frameTitle.Text = "Live viewfinder active"
+				frameTitle.Text = ""
+				frameTitle.Refresh()
+				previewImg.Show()
+				stopCh := make(chan struct{})
+				previewStop = stopCh
 				bus.Log("liveview", levelInfo, "Live preview enabled")
+				go func() {
+					scheme := "http"
+					if cfg.UseHTTPS {
+						scheme = "https"
+					}
+					url := fmt.Sprintf("%s://127.0.0.1:%s/liveview", scheme, cfg.SimPort)
+					hc := &http.Client{
+						Timeout: 2 * time.Second,
+						Transport: &http.Transport{
+							TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+						},
+					}
+					ticker := time.NewTicker(120 * time.Millisecond)
+					defer ticker.Stop()
+					for {
+						select {
+						case <-stopCh:
+							return
+						case <-ticker.C:
+							resp, err := hc.Get(url)
+							if err != nil {
+								continue
+							}
+							img, err := jpeg.Decode(resp.Body)
+							_, _ = io.Copy(io.Discard, resp.Body)
+							resp.Body.Close()
+							if err != nil {
+								continue
+							}
+							fyne.Do(func() {
+								previewImg.Image = img
+								previewImg.Refresh()
+							})
+						}
+					}
+				}()
 			} else {
+				previewImg.Hide()
+				previewImg.Image = nil
+				previewImg.Refresh()
 				frameTitle.Text = "Live viewfinder paused (hemat RAM/CPU)"
+				frameTitle.Refresh()
 				bus.Log("liveview", levelInfo, "Live preview disabled")
 			}
-			frameTitle.Refresh()
 		})
 		livePreviewCheck.SetChecked(false)
 
