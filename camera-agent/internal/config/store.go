@@ -22,8 +22,9 @@ type Persisted struct {
 	TLSKey      string `json:"tlsKey,omitempty"`
 	EnablePrint *bool  `json:"enablePrint,omitempty"`
 	PrintDryRun *bool  `json:"printDryRun,omitempty"`
-	PrinterName string `json:"printerName,omitempty"`
-	Theme       string `json:"theme,omitempty"`
+	PrinterName   string   `json:"printerName,omitempty"`
+	Theme         string   `json:"theme,omitempty"`
+	CameraHistory []string `json:"cameraHistory,omitempty"`
 }
 
 // Store defines the minimal consumer-side persistence contract for agent settings.

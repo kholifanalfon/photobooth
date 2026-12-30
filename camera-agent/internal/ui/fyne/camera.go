@@ -59,6 +59,25 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		}, u.win)
 	})
 
+	var refreshHistory func()
+	addCameraHistory := func(ip string) {
+		ip = strings.TrimSpace(ip)
+		if ip == "" {
+			return
+		}
+		next := []string{ip}
+		for _, h := range u.cfg.CameraHistory {
+			if h != ip && len(next) < 5 {
+				next = append(next, h)
+			}
+		}
+		u.cfg.CameraHistory = next
+		u.saveCfg()
+		if refreshHistory != nil {
+			refreshHistory()
+		}
+	}
+
 	saveStatus := makeMuted("")
 	var testIPBtn *widget.Button
 	testIPBtn = widget.NewButton("Uji Koneksi", func() {
@@ -95,6 +114,7 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 			}
 			daemonErr := camera.EnsureGphotoDaemon(ip)
 			fyne.Do(func() {
+				addCameraHistory(ip)
 				if daemonErr != nil {
 					saveStatus.Text = fmt.Sprintf("Terhubung, gagal start daemon: %v", daemonErr)
 				} else {
@@ -162,9 +182,59 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 	}
 	refreshDaemon()
 
+	historyBox := container.NewVBox()
+	refreshHistory = func() {
+		if len(u.cfg.CameraHistory) == 0 {
+			historyBox.Objects = []fyne.CanvasObject{makeMuted("Belum ada riwayat kamera.")}
+			historyBox.Refresh()
+			return
+		}
+		rows := make([]fyne.CanvasObject, 0, len(u.cfg.CameraHistory))
+		for _, ip := range u.cfg.CameraHistory {
+			addr := ip
+			lbl := widget.NewLabel(addr)
+			reconnectBtn := widget.NewButton("Reconnect", func() {
+				ipEntry.SetText(addr)
+				saveStatus.Text = "Menghubungkan ulang ke " + addr + "..."
+				saveStatus.Refresh()
+				go func() {
+					err := camera.EnsureGphotoDaemon(addr)
+					fyne.Do(func() {
+						if err != nil {
+							saveStatus.Text = fmt.Sprintf("Gagal reconnect: %v", err)
+						} else {
+							saveStatus.Text = "Terhubung — daemon aktif."
+						}
+						saveStatus.Refresh()
+						refreshDaemon()
+					})
+				}()
+			})
+			forgotBtn := widget.NewButton("Forgot", func() {
+				next := make([]string, 0, len(u.cfg.CameraHistory))
+				for _, h := range u.cfg.CameraHistory {
+					if h != addr {
+						next = append(next, h)
+					}
+				}
+				u.cfg.CameraHistory = next
+				u.saveCfg()
+				refreshHistory()
+			})
+			forgotBtn.Importance = widget.LowImportance
+			rows = append(rows, container.NewBorder(nil, nil, nil, container.NewHBox(reconnectBtn, forgotBtn), lbl))
+		}
+		historyBox.Objects = rows
+		historyBox.Refresh()
+	}
+	refreshHistory()
+
 	rightCol := container.NewVBox(
 		makeMuted("Status Daemon (gphoto-daemon)"),
 		container.NewHBox(daemonStatusText, layout.NewSpacer(), stopDaemonBtn),
+		makeHairline(),
+		makeMuted("History IP Kamera"),
+		historyBox,
 	)
 	configTab := container.NewVScroll(
 		container.NewGridWithColumns(2, leftCol, rightCol),
