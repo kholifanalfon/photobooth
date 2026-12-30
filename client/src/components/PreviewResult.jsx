@@ -117,8 +117,17 @@ export default function PreviewResult({
     const natH = imgEl.naturalHeight;
     const z = clampCropValue(transform?.zoom ?? 1, 1, 2.5);
     const baseScale = Math.max(rect.width / natW, rect.height / natH);
-    const drawW = natW * baseScale * z;
-    const drawH = natH * baseScale * z;
+    const rotDeg = Number(transform?.rotation) || 0;
+    const rad = (rotDeg * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(rad));
+    const sin = Math.abs(Math.sin(rad));
+    const rawW = natW * baseScale * z;
+    const rawH = natH * baseScale * z;
+    const rotScale = rotDeg !== 0
+      ? Math.max(1, (rect.width * cos + rect.height * sin) / rawW, (rect.width * sin + rect.height * cos) / rawH)
+      : 1;
+    const drawW = rawW * rotScale;
+    const drawH = rawH * rotScale;
     const maxShiftX = Math.max(0, (drawW - rect.width) / 2);
     const maxShiftY = Math.max(0, (drawH - rect.height) / 2);
     const ox = clampCropValue(transform?.offsetX ?? 0, -1, 1);
@@ -130,7 +139,7 @@ export default function PreviewResult({
     imgEl.style.maxWidth = 'none';
     imgEl.style.maxHeight = 'none';
     imgEl.style.transformOrigin = 'center center';
-    imgEl.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px))`;
+    imgEl.style.transform = `translate(calc(-50% + ${tx}px), calc(-50% + ${ty}px)) rotate(${transform?.rotation || 0}deg)`;
   };
 
   useEffect(() => {
@@ -1455,6 +1464,39 @@ export default function PreviewResult({
                       className="text-amber-300 hover:text-amber-200 font-bold pl-1 cursor-pointer"
                     >
                       Reset
+                    </button>
+                  </div>
+                  <div className="w-full flex items-center gap-2 bg-black/70 backdrop-blur-md border border-white/15 rounded-full px-3 py-1.5 text-[11px] text-white">
+                    <span className="font-semibold text-white/80 shrink-0">Rotate</span>
+                    <input
+                      type="range"
+                      min="-180"
+                      max="180"
+                      step="0.1"
+                      value={currentTransform.rotation || 0}
+                      onChange={(e) => {
+                        const rotation = Number(e.target.value);
+                        setSlotTransforms((prev) => ({
+                          ...prev,
+                          [safeSlotIdx]: { ...currentTransform, rotation }
+                        }));
+                        setQrCodeDataUri(null);
+                      }}
+                      className="flex-1 accent-rose-500 cursor-pointer"
+                    />
+                    <span className="font-mono text-white/80 w-12 text-right">{Number(currentTransform.rotation || 0).toFixed(1)}°</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSlotTransforms((prev) => ({
+                          ...prev,
+                          [safeSlotIdx]: { ...currentTransform, rotation: 0 }
+                        }));
+                        setQrCodeDataUri(null);
+                      }}
+                      className="text-white/60 hover:text-white font-semibold pl-1 cursor-pointer"
+                    >
+                      0°
                     </button>
                   </div>
                   {orderedPhotos.length > 1 && (

@@ -1140,7 +1140,6 @@ export default function CameraSession({
               if (reviewPointersRef.current.size === 0) reviewDragRef.current = null;
             }}
             onWheel={(e) => {
-              e.preventDefault();
               const step = e.ctrlKey ? -e.deltaY * 0.01 : -e.deltaY * 0.002;
               setReviewCrop((prev) => ({
                 ...prev,
@@ -1166,12 +1165,12 @@ export default function CameraSession({
                 const containH = imgRatio > parentRatio ? parentRect.width / imgRatio : parentRect.height;
                 const coverScale = Math.max(1, (slotRect.width + 2) / Math.max(1, containW), (slotRect.height + 2) / Math.max(1, containH));
                 imgEl.dataset.coverScale = String(coverScale);
-                imgEl.style.transform = `translate(${-(reviewCrop.offsetX || 0) * 35}%, ${-(reviewCrop.offsetY || 0) * 35}%) scale(${coverScale * (reviewCrop.zoom || 1)})`;
+                imgEl.style.transform = `translate(${-(reviewCrop.offsetX || 0) * 35}%, ${-(reviewCrop.offsetY || 0) * 35}%) scale(${coverScale * (reviewCrop.zoom || 1)}) rotate(${reviewCrop.rotation || 0}deg)`;
               }}
               className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
               style={{
                 transformOrigin: 'center center',
-                transform: `translate(${-(reviewCrop.offsetX || 0) * 35}%, ${-(reviewCrop.offsetY || 0) * 35}%) scale(${Number(reviewImgRef.current?.dataset?.coverScale || 1) * (reviewCrop.zoom || 1)})`,
+                transform: `translate(${-(reviewCrop.offsetX || 0) * 35}%, ${-(reviewCrop.offsetY || 0) * 35}%) scale(${Number(reviewImgRef.current?.dataset?.coverScale || 1) * (reviewCrop.zoom || 1)}) rotate(${reviewCrop.rotation || 0}deg)`,
               }}
             />
 
@@ -1233,10 +1232,59 @@ export default function CameraSession({
               <span className="font-mono text-white/80 w-8 text-right">{(reviewCrop.zoom || 1).toFixed(1)}x</span>
               <button
                 type="button"
-                onClick={() => setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1 })}
+                onClick={() => setReviewCrop({ offsetX: 0, offsetY: 0, zoom: 1, rotation: 0 })}
                 className="text-amber-300 hover:text-amber-200 font-bold pl-1 cursor-pointer"
               >
                 Reset
+              </button>
+            </div>
+            <div className="w-full flex items-center gap-2 bg-black/60 backdrop-blur-md border border-white/15 rounded-full px-3 py-1.5 text-[11px] text-white">
+              <span className="font-semibold text-white/80 shrink-0">Rotate</span>
+              <input
+                type="range"
+                min="-180"
+                max="180"
+                step="0.1"
+                value={reviewCrop.rotation || 0}
+                onChange={(e) => {
+                  const rotDeg = Number(e.target.value);
+                  const rad = (rotDeg * Math.PI) / 180;
+                  const cos = Math.abs(Math.cos(rad));
+                  const sin = Math.abs(Math.sin(rad));
+                  const imgEl = reviewImgRef.current;
+                  const slotEl = reviewSlotRef.current;
+                  let minZoom = 1;
+                  if (rotDeg !== 0 && imgEl?.naturalWidth && imgEl?.naturalHeight && slotEl) {
+                    const cRect = slotEl.getBoundingClientRect();
+                    const coverScale = Math.max(cRect.width / imgEl.naturalWidth, cRect.height / imgEl.naturalHeight);
+                    const drawW = imgEl.naturalWidth * coverScale;
+                    const drawH = imgEl.naturalHeight * coverScale;
+                    minZoom = Math.max(
+                      1,
+                      (cRect.width * cos + cRect.height * sin) / drawW,
+                      (cRect.width * sin + cRect.height * cos) / drawH
+                    );
+                  } else if (rotDeg !== 0) {
+                    const sw = Math.max(1, slotWidth);
+                    const sh = Math.max(1, slotHeight);
+                    minZoom = Math.max(1, (sw * cos + sh * sin) / sw, (sw * sin + sh * cos) / sh);
+                  }
+                  minZoom = Math.min(2.5, Number(minZoom.toFixed(2)));
+                  setReviewCrop((prev) => ({
+                    ...prev,
+                    rotation: rotDeg,
+                    zoom: Math.max(prev.zoom || 1, minZoom),
+                  }));
+                }}
+                className="flex-1 accent-emerald-400 cursor-pointer"
+              />
+              <span className="font-mono text-white/80 w-12 text-right">{Number(reviewCrop.rotation || 0).toFixed(1)}°</span>
+              <button
+                type="button"
+                onClick={() => setReviewCrop((prev) => ({ ...prev, rotation: 0 }))}
+                className="text-white/60 hover:text-white font-semibold pl-1 cursor-pointer"
+              >
+                0°
               </button>
             </div>
             <div className="flex items-center gap-2 w-full">

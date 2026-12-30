@@ -334,13 +334,56 @@ export default function FrameSelector({
                               top: `${topPct}%`,
                               width: `${widthPct}%`,
                               height: `${heightPct}%`,
-                              borderRadius: `${radiusPct}%`
+                              borderRadius: `${radiusPct}%`,
+                              transform: s.rotation ? `rotate(${s.rotation}deg)` : undefined,
                             }}
                             className="absolute border border-white/70 bg-white/25 backdrop-blur-[1px] flex items-center justify-center shadow-2xs pointer-events-none"
                           >
                             <span className="text-[9px] sm:text-xs font-black text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.8)]">
                               #{sIdx + 1}
                             </span>
+                          </div>
+                        );
+                      })}
+
+                      {/* Text layers preview */}
+                      {(f.textLayers || []).map((layer, tIdx) => {
+                        const xPct = ((layer.x != null ? layer.x : safeFrameWidth / 2) / safeFrameWidth) * 100;
+                        const yPct = ((layer.y ?? 100) / safeFrameHeight) * 100;
+                        const align = layer.align || 'center';
+                        const tx = align === 'center' ? '-50%' : align === 'right' ? '-100%' : '0%';
+                        const rawText = layer.fallbackText || layer.label || 'Teks';
+                        const displayText =
+                          layer.textOrientation === 'upright' && (layer.textStyle || 'normal') === 'normal'
+                            ? rawText.split('').join('\n')
+                            : rawText;
+                        return (
+                          <div
+                            key={`sel-txt-${f.id || idx}-${layer.id || tIdx}`}
+                            style={{
+                              left: `${xPct}%`,
+                              top: `${yPct}%`,
+                              width: layer.maxWidth ? `${(layer.maxWidth / safeFrameWidth) * 100}%` : 'max-content',
+                              height: layer.boxHeight ? `${(layer.boxHeight / safeFrameHeight) * 100}%` : undefined,
+                              transform: `translate(${tx}, -50%)${layer.textStyle === 'bottom-top' ? ' rotate(180deg)' : ''}${layer.rotation ? ` rotate(${layer.rotation}deg)` : ''}`,
+                              writingMode:
+                                layer.textStyle === 'top-bottom' || layer.textStyle === 'bottom-top'
+                                  ? 'vertical-rl'
+                                  : undefined,
+                              textOrientation: layer.textOrientation || 'mixed',
+                              color: layer.color || '#1E293B',
+                              fontFamily: layer.fontFamily || undefined,
+                              fontWeight: layer.fontWeight || 600,
+                              fontSize: `${Math.max(5, ((layer.fontSize || 36) / safeFrameHeight) * 200)}px`,
+                              lineHeight: layer.lineHeight || 1.2,
+                              textAlign: align,
+                              textTransform: layer.textTransform || 'none',
+                            }}
+                            className={`absolute pointer-events-none ${
+                              layer.wrap === false ? 'whitespace-nowrap' : 'whitespace-pre-wrap break-words'
+                            }`}
+                          >
+                            {displayText}
                           </div>
                         );
                       })}

@@ -843,8 +843,8 @@ export function FrameRightInspector({
                     onClick={() => onUpdateTextLayer(selectedTextLayer.id, { align: value })}
                     className={`py-1.5 rounded-lg border flex items-center justify-center cursor-pointer ${
                       (selectedTextLayer.align || 'center') === value
-                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-700'
-                        : 'bg-zinc-100 border-zinc-200 text-zinc-500'
+                        ? 'bg-rose-600 border-rose-500 text-white'
+                        : 'bg-zinc-100 border-zinc-200 text-zinc-500 hover:bg-zinc-200'
                     }`}
                   >
                     <Icon size={14} />

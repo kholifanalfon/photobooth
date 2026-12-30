@@ -207,20 +207,36 @@ export function useSlotInteractions({
       let newW = initialW;
       let newH = initialH;
 
-      if (h.includes('e')) newW = Math.max(50, initialW + deltaX);
-      if (h.includes('w')) {
-        const potentialW = initialW - deltaX;
-        if (potentialW >= 50) {
-          newW = potentialW;
-          newX = initialX + deltaX;
+      const isCorner = h.length === 2;
+      if (isCorner && initialH > 0) {
+        const ratio = initialW / initialH;
+        const dw = h.includes('e') ? deltaX : -deltaX;
+        const dh = h.includes('s') ? deltaY : -deltaY;
+        if (Math.abs(dw) >= Math.abs(dh * ratio)) {
+          newW = Math.max(50, initialW + dw);
+          newH = Math.max(50, newW / ratio);
+        } else {
+          newH = Math.max(50, initialH + dh);
+          newW = Math.max(50, newH * ratio);
         }
-      }
-      if (h.includes('s')) newH = Math.max(50, initialH + deltaY);
-      if (h.includes('n')) {
-        const potentialH = initialH - deltaY;
-        if (potentialH >= 50) {
-          newH = potentialH;
-          newY = initialY + deltaY;
+        if (h.includes('w')) newX = initialX + (initialW - newW);
+        if (h.includes('n')) newY = initialY + (initialH - newH);
+      } else {
+        if (h.includes('e')) newW = Math.max(50, initialW + deltaX);
+        if (h.includes('w')) {
+          const potentialW = initialW - deltaX;
+          if (potentialW >= 50) {
+            newW = potentialW;
+            newX = initialX + deltaX;
+          }
+        }
+        if (h.includes('s')) newH = Math.max(50, initialH + deltaY);
+        if (h.includes('n')) {
+          const potentialH = initialH - deltaY;
+          if (potentialH >= 50) {
+            newH = potentialH;
+            newY = initialY + deltaY;
+          }
         }
       }
 

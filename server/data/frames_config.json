@@ -5,25 +5,26 @@
       "name": "Bingkai 1 Foto",
       "slots": [
         {
-          "x": 100,
-          "y": 240,
+          "x": 227,
+          "y": 260,
           "id": 1,
-          "width": 1000,
-          "height": 630,
+          "width": 746,
+          "height": 470,
+          "radius": 8,
+          "rotation": -13,
+          "borderColor": "#1E293B",
+          "borderWidth": 3
+        },
+        {
+          "x": 157,
+          "y": 969,
+          "id": 2,
+          "width": 773,
+          "height": 487,
           "radius": 8,
           "borderColor": "#1E293B",
           "borderWidth": 3,
-          "rotation": 0
-        },
-        {
-          "x": 100,
-          "y": 904,
-          "id": 2,
-          "width": 1000,
-          "height": 630,
-          "radius": 8,
-          "borderColor": "#1E293B",
-          "borderWidth": 3
+          "rotation": 23
         }
       ],
       "width": 1200,
@@ -40,20 +41,20 @@
           "id": "txt-1798637830533",
           "align": "center",
           "color": "#1E293B",
-          "field": "title",
+          "field": "coupleNames",
           "label": "Judul Photobooth (Config Title)",
           "fontSize": 50,
           "maxWidth": 982,
+          "rotation": 0,
           "fontStyle": "normal",
+          "textStyle": "normal",
           "fontFamily": "'Plus Jakarta Sans', sans-serif",
           "fontWeight": 700,
           "lineHeight": 1.2,
           "fallbackText": "",
           "letterSpacing": 0,
           "textTransform": "none",
-          "textStyle": "normal",
-          "textOrientation": "mixed",
-          "rotation": 0
+          "textOrientation": "mixed"
         }
       ],
       "orientation": "portrait",
@@ -64,18 +65,19 @@
       "name": "Bingkai 2 Foto",
       "slots": [
         {
-          "x": 100,
-          "y": 240,
+          "x": 146,
+          "y": 250,
           "id": 1,
-          "width": 1000,
-          "height": 630,
+          "width": 908,
+          "height": 553,
           "radius": 8,
+          "rotation": 4,
           "borderColor": "#1E293B",
           "borderWidth": 3
         },
         {
-          "x": 100,
-          "y": 910,
+          "x": 80,
+          "y": 930,
           "id": 2,
           "width": 1000,
           "height": 630,
@@ -91,6 +93,7 @@
       "isGlobal": true,
       "layerMode": "background",
       "photoCount": 2,
+      "textLayers": [],
       "orientation": "portrait",
       "assignedEventIds": []
     },
@@ -200,25 +203,26 @@
     "name": "Bingkai 1 Foto",
     "slots": [
       {
-        "x": 100,
-        "y": 240,
+        "x": 227,
+        "y": 260,
         "id": 1,
-        "width": 1000,
-        "height": 630,
+        "width": 746,
+        "height": 470,
+        "radius": 8,
+        "rotation": -13,
+        "borderColor": "#1E293B",
+        "borderWidth": 3
+      },
+      {
+        "x": 157,
+        "y": 969,
+        "id": 2,
+        "width": 773,
+        "height": 487,
         "radius": 8,
         "borderColor": "#1E293B",
         "borderWidth": 3,
-        "rotation": 0
-      },
-      {
-        "x": 100,
-        "y": 904,
-        "id": 2,
-        "width": 1000,
-        "height": 630,
-        "radius": 8,
-        "borderColor": "#1E293B",
-        "borderWidth": 3
+        "rotation": 23
       }
     ],
     "width": 1200,
@@ -235,20 +239,20 @@
         "id": "txt-1798637830533",
         "align": "center",
         "color": "#1E293B",
-        "field": "title",
+        "field": "coupleNames",
         "label": "Judul Photobooth (Config Title)",
         "fontSize": 50,
         "maxWidth": 982,
+        "rotation": 0,
         "fontStyle": "normal",
+        "textStyle": "normal",
         "fontFamily": "'Plus Jakarta Sans', sans-serif",
         "fontWeight": 700,
         "lineHeight": 1.2,
         "fallbackText": "",
         "letterSpacing": 0,
         "textTransform": "none",
-        "textStyle": "normal",
-        "textOrientation": "mixed",
-        "rotation": 0
+        "textOrientation": "mixed"
       }
     ],
     "orientation": "portrait",

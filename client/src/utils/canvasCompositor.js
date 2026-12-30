@@ -1,3 +1,4 @@
+import { resolvePhotoboothDynamicText, buildPhotoboothPreviewData } from '../constants/framePresets.js';
 /**
  * High-Resolution Canvas Compositor Engine (300 DPI)
  * Assembles captured photos into print-ready photo strips or grid layouts
@@ -511,11 +512,32 @@ export async function composePhotosToFrame(photos = [], options = {}) {
         slotTransform
       );
 
+      const slotRotationRad = slot.rotation ? (Number(slot.rotation) * Math.PI) / 180 : 0;
+      const cropRotationDeg = Number(slotTransform.rotation) || 0;
+      const cropRotationRad = (cropRotationDeg * Math.PI) / 180;
+      const slotCx = slotX + slotW / 2;
+      const slotCy = slotY + slotH / 2;
+
       ctx.save();
+      if (slotRotationRad) {
+        ctx.translate(slotCx, slotCy);
+        ctx.rotate(slotRotationRad);
+        ctx.translate(-slotCx, -slotCy);
+      }
       // Rounded slot clip using exact slot width and height
       ctx.beginPath();
       drawRoundRect(ctx, slotX, slotY, slotW, slotH, radius);
       ctx.clip();
+
+      if (cropRotationRad) {
+        const cos = Math.abs(Math.cos(cropRotationRad));
+        const sin = Math.abs(Math.sin(cropRotationRad));
+        const rotScale = Math.max(1, (slotW * cos + slotH * sin) / slotW, (slotW * sin + slotH * cos) / slotH);
+        ctx.translate(slotCx, slotCy);
+        ctx.rotate(cropRotationRad);
+        ctx.scale(rotScale, rotScale);
+        ctx.translate(-slotCx, -slotCy);
+      }
 
       const shouldFilter = filterPreset && filterPreset !== 'natural' && filterPreset !== 'original';
       const webglFiltered = shouldFilter
@@ -541,6 +563,11 @@ export async function composePhotosToFrame(photos = [], options = {}) {
       // Draw custom border if configured (borderWidth > 0)
       if (isCustomFrame && borderWidth > 0) {
         ctx.save();
+        if (slotRotationRad) {
+          ctx.translate(slotCx, slotCy);
+          ctx.rotate(slotRotationRad);
+          ctx.translate(-slotCx, -slotCy);
+        }
         ctx.beginPath();
         drawRoundRect(ctx, slotX, slotY, slotW, slotH, radius);
         ctx.strokeStyle = borderColor;
@@ -578,6 +605,85 @@ export async function composePhotosToFrame(photos = [], options = {}) {
     ctx.fillStyle = textColor === '#FFFFFF' ? '#e2e8f0' : '#64748b';
     ctx.font = '24px sans-serif';
     ctx.fillText(dateText, canvas.width / 2, config.footerY + 45);
+  }
+
+  // 3b. Draw custom text layers (if any) for custom frames
+  if (isCustomFrame && Array.isArray(customFrame.textLayers) && customFrame.textLayers.length > 0) {
+    customFrame.textLayers.forEach((layer) => {
+      if (!layer) return;
+      let landingCfg = {};
+      try {
+        landingCfg = JSON.parse(window.localStorage.getItem('photobooth_landing_config') || '{}');
+      } catch {}
+      const dynamicData = buildPhotoboothPreviewData({
+        title: eventTitle || landingCfg.title,
+        coupleNames: landingCfg.coupleNames || landingCfg.frameBottomText,
+        subtitle: landingCfg.subtitle,
+        eventDate: dateText || landingCfg.frameTopText || landingCfg.eventDate,
+        venue: landingCfg.venue,
+        footer: landingCfg.footer,
+      });
+      let rawText = resolvePhotoboothDynamicText(layer, dynamicData);
+      if (!rawText) return;
+
+      if (layer.textTransform === 'uppercase') rawText = rawText.toUpperCase();
+      else if (layer.textTransform === 'capitalize') {
+        rawText = rawText.replace(/\b\w/g, (c) => c.toUpperCase());
+      }
+
+      if (layer.textOrientation === 'upright' && (layer.textStyle || 'normal') === 'normal') {
+        rawText = rawText.split('').join('\n');
+      }
+
+      const fontSize = Number(layer.fontSize) || 36;
+      const fontWeight = layer.fontWeight || 600;
+      const fontStyle = layer.fontStyle || 'normal';
+      const fontFamily = layer.fontFamily || 'sans-serif';
+      const lineHeight = fontSize * (Number(layer.lineHeight) || 1.2);
+      const x = layer.x != null ? Number(layer.x) : canvas.width / 2;
+      const y = layer.y != null ? Number(layer.y) : 100;
+      const align = layer.align || 'center';
+      const maxWidth = layer.maxWidth ? Number(layer.maxWidth) : 0;
+      const rotationRad = layer.rotation ? (Number(layer.rotation) * Math.PI) / 180 : 0;
+
+      ctx.save();
+      ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
+      ctx.fillStyle = layer.color || '#1E293B';
+      ctx.textAlign = align;
+      ctx.textBaseline = 'middle';
+
+      const lines = [];
+      rawText.split('\n').forEach((paragraph) => {
+        if (!maxWidth || layer.wrap === false) {
+          lines.push(paragraph);
+          return;
+        }
+        const words = paragraph.split(' ');
+        let current = words[0] || '';
+        for (let w = 1; w < words.length; w++) {
+          const test = `${current} ${words[w]}`;
+          if (ctx.measureText(test).width > maxWidth && current) {
+            lines.push(current);
+            current = words[w];
+          } else {
+            current = test;
+          }
+        }
+        lines.push(current);
+      });
+
+      ctx.translate(x, y);
+      if (layer.textStyle === 'bottom-top') ctx.rotate(Math.PI);
+      if (rotationRad) ctx.rotate(rotationRad);
+
+      const totalH = lines.length * lineHeight;
+      let startY = -totalH / 2 + lineHeight / 2;
+      lines.forEach((line) => {
+        ctx.fillText(line, 0, startY);
+        startY += lineHeight;
+      });
+      ctx.restore();
+    });
   }
 
   const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
