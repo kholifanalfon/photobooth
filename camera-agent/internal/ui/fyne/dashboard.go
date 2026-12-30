@@ -195,8 +195,9 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 		go streamLivePreview(streamCtx, baseURL+"/liveview?source=sim", previewImg, previewStatus)
 	})
 
-	leftCol := container.NewVBox(
+	leftCol := container.NewBorder(
 		container.NewHBox(togglePreview, layout.NewSpacer(), previewStatus),
+		nil, nil, nil,
 		previewFrame,
 	)
 	rightCol := container.NewVBox(
