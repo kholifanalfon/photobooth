@@ -140,7 +140,10 @@ func handleLiveView(cfg Config, bus *EventBus) http.HandlerFunc {
 		}
 
 		// Real camera live preview via Wi-Fi PTP/IP (gphoto2 --capture-movie --stdout)
-		gphotoPath, _ := resolveGphoto2Path()
+		gphotoPath := strings.TrimSpace(cfg.Gphoto2Path)
+		if gphotoPath == "" {
+			gphotoPath, _ = resolveGphoto2Path()
+		}
 		if gphotoPath == "" {
 			http.Error(w, "gphoto2 not found", http.StatusServiceUnavailable)
 			return
