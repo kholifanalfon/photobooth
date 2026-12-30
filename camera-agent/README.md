@@ -20,6 +20,14 @@ go build -o photobooth-gphoto-daemon ./gphoto-daemon
 ./build.sh
 ```
 
+## Packaging / Installers
+
+After running `./build.sh`, build OS installers from `camera-agent/`:
+
+- **Linux (`.deb`)**: `./installer/build-linux-deb.sh`
+- **macOS (`.dmg` / `.pkg`, run on macOS)**: `./installer/build-macos-dmg.sh` or `./installer/build-macos-pkg.sh`
+- **Windows (`.exe`)**: compile `installer/photobooth.iss` (Inno Setup) or `installer/photobooth.nsi` (NSIS)
+
 ## Run
 
 - **GUI mode (default when built with `-tags gui`):**
