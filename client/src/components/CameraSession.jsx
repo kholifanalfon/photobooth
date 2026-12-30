@@ -664,9 +664,15 @@ export default function CameraSession({
           }
         }
 
-        if (shotId && tetherShotMapRef.current.has(shotId)) {
-          const slotIdx = tetherShotMapRef.current.get(shotId);
-          tetherShotMapRef.current.delete(shotId);
+        const matchedKey =
+          shotId && tetherShotMapRef.current.has(shotId)
+            ? shotId
+            : tetherShotMapRef.current.size > 0
+            ? tetherShotMapRef.current.keys().next().value
+            : null;
+        if (matchedKey) {
+          const slotIdx = tetherShotMapRef.current.get(matchedKey);
+          tetherShotMapRef.current.delete(matchedKey);
           setPendingHdCount(tetherShotMapRef.current.size);
 
           const nextPhotos = [...capturedPhotosRef.current];
