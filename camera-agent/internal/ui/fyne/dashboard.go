@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"photobooth-camera-agent/internal/camera"
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -45,8 +46,53 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 		printerLabel = "-"
 	}
 	cameraLabel := u.cfg.CameraIP
-	if cameraLabel == "" {
-		cameraLabel = u.cfg.CameraMode
+	if cameraLabel == "" || u.cfg.CameraMode == "ftp" {
+		if u.cb.GetSimProfile != nil {
+			cameraLabel = u.cb.GetSimProfile().Model
+		} else {
+			cameraLabel = u.cfg.CameraMode
+		}
+	}
+
+	cameraRowVal := canvas.NewText(truncateMiddle(cameraLabel, 26), colorInk)
+	cameraRowVal.TextSize = 12
+	cameraRowVal.TextStyle = fyne.TextStyle{Monospace: true}
+	cameraDot := canvas.NewCircle(colorStone)
+	cameraDot.Resize(fyne.NewSize(8, 8))
+	cameraLbl := canvas.NewText("Kamera", colorStone)
+	cameraLbl.TextSize = 12
+	cameraRow := container.NewHBox(container.NewCenter(container.NewGridWrap(fyne.NewSize(8, 8), cameraDot)), cameraLbl, layout.NewSpacer(), cameraRowVal)
+
+	if u.cfg.CameraIP != "" && u.cfg.CameraMode != "ftp" {
+		ip := u.cfg.CameraIP
+		gp := u.cfg.Gphoto2Path
+		go func() {
+			if gp == "" {
+				gp, _ = camera.ResolveGphoto2Path()
+			}
+			if gp == "" {
+				return
+			}
+			res := camera.RunGphotoCommand(gp, "summary", "--port=ptpip:"+ip, "--summary")
+			if res.Err != nil {
+				return
+			}
+			for _, line := range strings.Split(res.Output, "\n") {
+				trimmed := strings.TrimSpace(line)
+				if strings.HasPrefix(strings.ToLower(trimmed), "model:") {
+					model := strings.TrimSpace(trimmed[len("model:"):])
+					if model != "" {
+						fyne.Do(func() {
+							cameraRowVal.Text = truncateMiddle(model, 26)
+							cameraRowVal.Refresh()
+							cameraDot.FillColor = colorLive
+							cameraDot.Refresh()
+						})
+					}
+					return
+				}
+			}
+		}()
 	}
 
 	ledger := container.NewVBox(
@@ -54,7 +100,7 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 		makeLedgerRow("FTP Wi-Fi", fmt.Sprintf("%s:2121", u.localIP), colorLive),
 		makeLedgerRow("Print Agent", printStatus, printDot),
 		makeLedgerRow("Printer", truncateMiddle(printerLabel, 26), colorStone),
-		makeLedgerRow("Kamera", truncateMiddle(cameraLabel, 26), colorStone),
+		cameraRow,
 		makeLedgerRow("Watch Dir", truncateMiddle(u.cfg.WatchDir, 26), colorStone),
 	)
 
