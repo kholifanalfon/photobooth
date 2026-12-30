@@ -321,12 +321,7 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		if id < 0 || id >= len(filteredCameras) {
 			return
 		}
-		name := filteredCameras[id]
-		port := ""
-		if ip := strings.TrimSpace(ipEntry.Text); ip != "" {
-			port = "ptpip:" + ip
-		}
-		loadCameraDetail(name, port)
+		loadCameraDetail(filteredCameras[id], "")
 	}
 
 	filterEntry := widget.NewEntry()
