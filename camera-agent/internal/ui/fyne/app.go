@@ -255,20 +255,16 @@ func (u *appUI) showHomeDirModal() {
 			}
 		}, u.win)
 	})
-	desc := widget.NewLabel("Pilih folder kerja utama untuk inbox foto, sertifikat TLS, dan simulasi cetak.")
+	desc := widget.NewLabel("Pilih folder kerja utama untuk inbox foto, sertifikat TLS, dan simulasi cetak. Folder wajib dipilih sebelum service dijalankan.")
 	desc.Wrapping = fyne.TextWrapWord
 
-	inner := container.NewVBox(
-		desc,
-		container.NewBorder(nil, nil, nil, browseBtn, entry),
-	)
-	content := container.NewGridWrap(fyne.NewSize(480, 96), inner)
-	d := dialog.NewCustomConfirm("Setup Home Dir", "Simpan", "Nanti", content, func(ok bool) {
-		if !ok {
-			return
-		}
+	hint := makeMuted("")
+	var d *dialog.CustomDialog
+	saveBtn := widget.NewButton("Simpan & Mulai", func() {
 		dir := strings.TrimSpace(entry.Text)
 		if dir == "" {
+			hint.Text = "Folder kerja belum dipilih."
+			hint.Refresh()
 			return
 		}
 		u.cfg.HomeDir = dir
@@ -276,8 +272,18 @@ func (u *appUI) showHomeDirModal() {
 		if u.cb.OnHomeDirSaved != nil {
 			u.cb.OnHomeDirSaved(*u.cfg)
 		}
+		d.Hide()
 		u.setPage(u.activePage)
-	}, u.win)
-	d.Resize(fyne.NewSize(520, 210))
+	})
+	saveBtn.Importance = widget.HighImportance
+
+	inner := container.NewVBox(
+		desc,
+		container.NewBorder(nil, nil, nil, browseBtn, entry),
+		container.NewHBox(hint, layout.NewSpacer(), saveBtn),
+	)
+	content := container.NewGridWrap(fyne.NewSize(480, 128), inner)
+	d = dialog.NewCustomWithoutButtons("Setup Home Dir", content, u.win)
+	d.Resize(fyne.NewSize(520, 220))
 	d.Show()
 }

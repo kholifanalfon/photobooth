@@ -120,7 +120,9 @@ func main() {
 	defer stop()
 
 	rt := newAgentRuntime(ctx, localIP, bus)
-	rt.Start(cfg)
+	if !*useGUI || strings.TrimSpace(cfg.HomeDir) != "" {
+		rt.Start(cfg)
+	}
 	defer rt.Stop()
 
 	if *useGUI {
