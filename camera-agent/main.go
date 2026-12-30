@@ -1503,6 +1503,11 @@ func main() {
 			"mode":      "ptpip-sim",
 			"timestamp": time.Now().UnixMilli(),
 		})
+		hub.broadcast("remote-shutter", map[string]any{
+			"shotId":    shotID,
+			"mode":      "ptpip-sim",
+			"timestamp": time.Now().UnixMilli(),
+		})
 	})
 	client := &http.Client{Timeout: 30 * time.Second}
 	bus := newEventBus()
