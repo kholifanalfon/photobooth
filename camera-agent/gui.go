@@ -725,11 +725,57 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			}()
 		})
 
-		applyRestartBtn := widget.NewButton("Apply & Restart App", func() {
+		watchSettingsEntry := widget.NewEntry()
+		watchSettingsEntry.SetPlaceHolder("./tether-inbox")
+		watchSettingsEntry.SetText(cfg.WatchDir)
+		watchSettingsEntry.OnChanged = func(val string) {
+			cfg.WatchDir = strings.TrimSpace(val)
+		}
+		browseWatchSettingsBtn := widget.NewButton("Browse...", func() {
+			dialog.NewFolderOpen(func(uri fyne.ListableURI, err error) {
+				if err != nil || uri == nil {
+					return
+				}
+				path := uri.Path()
+				cfg.WatchDir = path
+				watchSettingsEntry.SetText(path)
+				bus.Log("settings", levelInfo, fmt.Sprintf("Watch folder changed to %s", path))
+			}, w).Show()
+		})
+
+		certStatus := makeMuted("")
+		regenCertBtn := widget.NewButton("Regenerate Cert", func() {
+			certPath := strings.TrimSpace(certEntry.Text)
+			keyPath := strings.TrimSpace(keyEntry.Text)
+			if certPath == "" {
+				certPath = "./cert.pem"
+			}
+			if keyPath == "" {
+				keyPath = "./key.pem"
+			}
+			_ = os.Remove(certPath)
+			_ = os.Remove(keyPath)
+			if err := ensureSelfSignedCert(certPath, keyPath, localIP); err != nil {
+				certStatus.Text = fmt.Sprintf("Gagal regenerate cert: %v", err)
+				certStatus.Refresh()
+				bus.Log("settings", levelError, fmt.Sprintf("regenerate cert failed: %v", err))
+				return
+			}
+			cfg.TLSCert = certPath
+			cfg.TLSKey = keyPath
+			certEntry.SetText(certPath)
+			keyEntry.SetText(keyPath)
+			certStatus.Text = "Cert baru berhasil dibuat. Klik Apply & Restart untuk memakai."
+			certStatus.Refresh()
+			bus.Log("settings", levelInfo, fmt.Sprintf("Self-signed cert regenerated (%s)", certPath))
+		})
+
+		applyRestartBtn := widget.NewButton("Apply & Restart", func() {
 			cfg.UseHTTPS = httpsCheck.Checked
 			cfg.SimPort = strings.TrimSpace(portEntry.Text)
 			cfg.TLSCert = strings.TrimSpace(certEntry.Text)
 			cfg.TLSKey = strings.TrimSpace(keyEntry.Text)
+			cfg.WatchDir = strings.TrimSpace(watchSettingsEntry.Text)
 
 			exe, err := os.Executable()
 			if err != nil {
@@ -774,9 +820,12 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			makeHeading("Settings"),
 			makeHairline(),
 			makeLedgerRow("Server URL", serverText, fmt.Sprintf("Event: %s", cfg.EventID)),
-			makeLedgerRow("Watch folder", cfg.WatchDir, fmt.Sprintf("Poll interval: %s", cfg.PollInterval)),
+			container.NewVBox(
+				makeMuted(fmt.Sprintf("Watch folder (poll: %s)", cfg.PollInterval)),
+				container.NewBorder(nil, nil, nil, browseWatchSettingsBtn, watchSettingsEntry),
+			),
 			makeHairline(),
-			makeMuted("Simulator & TLS (klik Apply & Restart App agar langsung berlaku)"),
+			makeMuted("Simulator & TLS"),
 			httpsCheck,
 			container.NewVBox(makeMuted("Simulator Port"), portEntry),
 			container.NewVBox(
@@ -787,7 +836,8 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 				makeMuted("TLS Key (.pem)"),
 				container.NewBorder(nil, nil, nil, browseKeyBtn, keyEntry),
 			),
-			container.NewHBox(applyRestartBtn),
+			container.NewHBox(applyRestartBtn, regenCertBtn),
+			certStatus,
 			makeHairline(),
 			makeMuted("Update"),
 			updateStatus,
