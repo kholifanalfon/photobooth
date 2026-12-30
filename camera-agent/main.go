@@ -1097,6 +1097,7 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 	})
 
 	var lastSimShotID string
+	var lastRemoteTriggerAt time.Time
 	var lastSimMu sync.Mutex
 	var lastTriggerAt time.Time
 	var triggerMu sync.Mutex
@@ -1163,6 +1164,7 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		shotID := fmt.Sprintf("shot-%d", time.Now().UnixMilli())
 		lastSimMu.Lock()
 		lastSimShotID = shotID
+		lastRemoteTriggerAt = time.Now()
 		lastSimMu.Unlock()
 
 		// 1. Instant SSE shutter-triggered to iPad
@@ -1239,13 +1241,16 @@ func startSimulatorServer(cfg Config, localIP string, hub *sseHub, seen map[stri
 		shotID := fmt.Sprintf("sim-%d", time.Now().UnixMilli())
 		lastSimMu.Lock()
 		lastSimShotID = shotID
+		skipShutterBroadcast := time.Since(lastRemoteTriggerAt) < 10*time.Second
 		lastSimMu.Unlock()
-		// Instant local LAN broadcast (~5 ms)
-		hub.broadcast("shutter-triggered", map[string]any{
-			"shotId":    shotID,
-			"eventId":   cfg.EventID,
-			"timestamp": time.Now().UnixMilli(),
-		})
+		// Instant local LAN broadcast (~5 ms), skip if /trigger-camera just broadcast shutter-triggered
+		if !skipShutterBroadcast {
+			hub.broadcast("shutter-triggered", map[string]any{
+				"shotId":    shotID,
+				"eventId":   cfg.EventID,
+				"timestamp": time.Now().UnixMilli(),
+			})
+		}
 		if cfg.ServerURL != "" {
 			go func(id string) {
 				_ = postJSON(client, cfg.ServerURL+"/api/camera/trigger", cfg.AgentKey, triggerPayload{
