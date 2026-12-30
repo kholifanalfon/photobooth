@@ -340,7 +340,9 @@ func (s *PTPIPSim) handleConn(conn net.Conn, connID uint32) {
 				if err := writePTPIPPacket(conn, ptpipEndData, chunk); err != nil {
 					return
 				}
-			case 0x1004:
+			case ptpOpOpenSession, ptpOpCloseSession:
+				// Respond OK.
+			case 0x1004, 0x1007: // GetStorageIDs / GetObjectHandles (return empty uint32 array)
 				data := make([]byte, 4)
 				start := make([]byte, 12)
 				binary.LittleEndian.PutUint32(start[0:4], txID)
