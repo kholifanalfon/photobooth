@@ -122,19 +122,6 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 	})
 	saveCamBtn.Importance = widget.HighImportance
 
-	profileIDs := make([]string, 0, len(camera.SimProfiles))
-	for _, p := range camera.SimProfiles {
-		profileIDs = append(profileIDs, p.ID)
-	}
-	profileSelect := widget.NewSelect(profileIDs, func(id string) {
-		if u.cb.OnSetSimProfile != nil {
-			u.cb.OnSetSimProfile(id)
-		}
-	})
-	if u.cb.GetSimProfile != nil {
-		profileSelect.SetSelected(u.cb.GetSimProfile().ID)
-	}
-
 	leftCol := container.NewVBox(
 		makeMuted("Mode Kamera"),
 		modeRadio,
@@ -176,10 +163,6 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 	refreshDaemon()
 
 	rightCol := container.NewVBox(
-		makeMuted("Profil Simulator PTP/IP"),
-		profileSelect,
-		makeMuted("Digunakan untuk /camera-sim dan simulator TCP port 15740."),
-		makeHairline(),
 		makeMuted("Status Daemon (gphoto-daemon)"),
 		container.NewHBox(daemonStatusText, layout.NewSpacer(), stopDaemonBtn),
 	)
