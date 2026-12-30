@@ -217,11 +217,22 @@ func (s *Service) HandleLiveView(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer func() { _ = cmd.Wait() }()
+	defer func() {
+		waitErr := cmd.Wait()
+		if waitErr != nil && r.Context().Err() == nil && s.bus != nil {
+			msg := strings.TrimSpace(stderr.String())
+			if msg == "" {
+				msg = waitErr.Error()
+			}
+			s.bus.Log("gphoto", events.LevelError, fmt.Sprintf("live preview exited: %s", msg))
+		}
+	}()
 
 	buf := make([]byte, 32*1024)
 	var accum bytes.Buffer
