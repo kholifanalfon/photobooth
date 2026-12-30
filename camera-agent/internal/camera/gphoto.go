@@ -3,6 +3,7 @@ package camera
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -255,6 +256,47 @@ func ResolveGphotoDaemonPath() string {
 	return ""
 }
 
+var (
+	daemonMu  sync.Mutex
+	daemonCmd *exec.Cmd
+)
+
+// DaemonStatus describes the current state reported by photobooth-gphoto-daemon.
+type DaemonStatus struct {
+	Running   bool   `json:"running"`
+	Connected bool   `json:"connected"`
+	IP        string `json:"ip"`
+	LastError string `json:"lastError"`
+}
+
+// GetGphotoDaemonStatus queries http://127.0.0.1:8089/status.
+func GetGphotoDaemonStatus() DaemonStatus {
+	client := &http.Client{Timeout: 800 * time.Millisecond}
+	resp, err := client.Get("http://127.0.0.1:8089/status")
+	if err != nil {
+		return DaemonStatus{}
+	}
+	defer resp.Body.Close()
+	var st DaemonStatus
+	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
+		return DaemonStatus{}
+	}
+	st.Running = true
+	return st
+}
+
+// StopGphotoDaemon terminates the daemon process spawned by this agent (if any).
+func StopGphotoDaemon() {
+	daemonMu.Lock()
+	cmd := daemonCmd
+	daemonCmd = nil
+	daemonMu.Unlock()
+	if cmd != nil && cmd.Process != nil {
+		_ = cmd.Process.Kill()
+		_, _ = cmd.Process.Wait()
+	}
+}
+
 // EnsureGphotoDaemon starts or connects the local gphoto daemon for the given camera IP.
 func EnsureGphotoDaemon(ip string) error {
 	if ip == "" {
@@ -295,7 +337,13 @@ func EnsureGphotoDaemon(ip string) error {
 	}
 	cmd.Env = env
 	configureDaemonCmd(cmd)
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	daemonMu.Lock()
+	daemonCmd = cmd
+	daemonMu.Unlock()
+	return nil
 }
 
 // SupportsWirelessLivePreview reports whether gphoto2 abilities output indicates preview support.

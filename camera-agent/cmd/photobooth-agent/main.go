@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"photobooth-camera-agent/internal/camera"
 	"photobooth-camera-agent/internal/config"
 	"photobooth-camera-agent/internal/events"
 	"photobooth-camera-agent/internal/server"
@@ -126,6 +127,7 @@ func main() {
 		rt.Start(cfg)
 	}
 	defer rt.Stop()
+	defer camera.StopGphotoDaemon()
 
 	if *useGUI {
 		log.SetOutput(events.LogWriter{Bus: bus})

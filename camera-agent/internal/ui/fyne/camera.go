@@ -146,10 +146,42 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		container.NewBorder(nil, nil, nil, watchBrowse, watchEntry),
 		container.NewHBox(layout.NewSpacer(), saveStatus, saveCamBtn),
 	)
+	daemonStatusText := makeMuted("Memeriksa status daemon...")
+	var refreshDaemon func()
+	stopDaemonBtn := widget.NewButton("Stop Daemon", func() {
+		camera.StopGphotoDaemon()
+		refreshDaemon()
+	})
+	refreshDaemon = func() {
+		go func() {
+			st := camera.GetGphotoDaemonStatus()
+			fyne.Do(func() {
+				if !st.Running {
+					daemonStatusText.Text = "Tidak aktif"
+					stopDaemonBtn.Disable()
+				} else if st.Connected {
+					daemonStatusText.Text = fmt.Sprintf("Aktif — terhubung ke %s", st.IP)
+					stopDaemonBtn.Enable()
+				} else if st.LastError != "" {
+					daemonStatusText.Text = fmt.Sprintf("Aktif (error: %s)", st.LastError)
+					stopDaemonBtn.Enable()
+				} else {
+					daemonStatusText.Text = "Aktif — menunggu koneksi"
+					stopDaemonBtn.Enable()
+				}
+				daemonStatusText.Refresh()
+			})
+		}()
+	}
+	refreshDaemon()
+
 	rightCol := container.NewVBox(
 		makeMuted("Profil Simulator PTP/IP"),
 		profileSelect,
 		makeMuted("Digunakan untuk /camera-sim dan simulator TCP port 15740."),
+		makeHairline(),
+		makeMuted("Status Daemon (gphoto-daemon)"),
+		container.NewHBox(daemonStatusText, layout.NewSpacer(), stopDaemonBtn),
 	)
 	configTab := container.NewVScroll(
 		container.NewGridWithColumns(2, leftCol, rightCol),
