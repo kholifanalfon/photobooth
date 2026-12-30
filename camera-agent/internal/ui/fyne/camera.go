@@ -95,16 +95,16 @@ func (u *appUI) buildCameraPage() fyne.CanvasObject {
 		ipEntry,
 		makeMuted("Watch Dir (Inbox Foto)"),
 		container.NewBorder(nil, nil, nil, watchBrowse, watchEntry),
-		container.NewHBox(saveCamBtn, saveStatus, layout.NewSpacer()),
+		container.NewHBox(layout.NewSpacer(), saveStatus, saveCamBtn),
 	)
 	rightCol := container.NewVBox(
 		makeMuted("Profil Simulator PTP/IP"),
 		profileSelect,
 		makeMuted("Digunakan untuk /camera-sim dan simulator TCP port 15740."),
 	)
-	configTab := container.NewVScroll(container.NewPadded(
-		container.NewGridWithColumns(2, container.NewPadded(leftCol), container.NewPadded(rightCol)),
-	))
+	configTab := container.NewVScroll(
+		container.NewGridWithColumns(2, leftCol, rightCol),
+	)
 
 	output := newSelectableText("", true)
 	output.SetMinRowsVisible(10)
