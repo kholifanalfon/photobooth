@@ -29,11 +29,33 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 	}
 	baseURL := fmt.Sprintf("%s://%s:%s", scheme, u.localIP, u.cfg.SimPort)
 
+	printStatus := "nonaktif"
+	printDot := colorStone
+	if u.cfg.EnablePrint {
+		if u.cfg.PrintDryRun {
+			printStatus = "dry-run"
+			printDot = colorWarnDot
+		} else {
+			printStatus = "aktif"
+			printDot = colorLive
+		}
+	}
+	printerLabel := u.cfg.PrinterName
+	if printerLabel == "" {
+		printerLabel = "-"
+	}
+	cameraLabel := u.cfg.CameraIP
+	if cameraLabel == "" {
+		cameraLabel = u.cfg.CameraMode
+	}
+
 	ledger := container.NewVBox(
 		makeLedgerRow("HTTP/HTTPS", baseURL, colorLive),
 		makeLedgerRow("FTP Wi-Fi", fmt.Sprintf("%s:2121", u.localIP), colorLive),
-		makeLedgerRow("Mode Kamera", u.cfg.CameraMode, colorStone),
-		makeLedgerRow("Watch Dir", truncateMiddle(u.cfg.WatchDir, 30), colorStone),
+		makeLedgerRow("Print Agent", printStatus, printDot),
+		makeLedgerRow("Printer", truncateMiddle(printerLabel, 26), colorStone),
+		makeLedgerRow("Kamera", truncateMiddle(cameraLabel, 26), colorStone),
+		makeLedgerRow("Watch Dir", truncateMiddle(u.cfg.WatchDir, 26), colorStone),
 	)
 
 	makeEndpointRow := func(label, valText string) fyne.CanvasObject {
