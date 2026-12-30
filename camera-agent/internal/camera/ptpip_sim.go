@@ -82,11 +82,12 @@ const (
 	ptpipProbeRequest       uint32 = 13
 	ptpipProbeResponse      uint32 = 14
 
-	ptpOpGetDeviceInfo   uint16 = 0x1001
-	ptpOpOpenSession     uint16 = 0x1002
-	ptpOpCloseSession    uint16 = 0x1003
-	ptpOpInitiateCapture uint16 = 0x100E
-	ptpRespOK            uint16 = 0x2001
+	ptpOpGetDeviceInfo       uint16 = 0x1001
+	ptpOpOpenSession         uint16 = 0x1002
+	ptpOpCloseSession        uint16 = 0x1003
+	ptpOpInitiateCapture     uint16 = 0x100E
+	ptpOpCanonGetViewFinder  uint16 = 0x9153
+	ptpRespOK                uint16 = 0x2001
 )
 
 // PTPIPSim serves a simulated PTP/IP camera over TCP with owned profile state.
@@ -95,8 +96,16 @@ type PTPIPSim struct {
 	bus       *events.Bus
 	onCapture func()
 
-	mu     sync.RWMutex
-	active SimProfile
+	mu            sync.RWMutex
+	active        SimProfile
+	frameProvider func() []byte
+}
+
+// SetFrameProvider registers a callback returning the latest JPEG frame for vendor viewfinder opcodes.
+func (s *PTPIPSim) SetFrameProvider(fn func() []byte) {
+	s.mu.Lock()
+	s.frameProvider = fn
+	s.mu.Unlock()
 }
 
 // NewPTPIPSim constructs a new PTPIPSim bound to addr.
@@ -326,6 +335,31 @@ func (s *PTPIPSim) handleConn(conn net.Conn, connID uint32) {
 				copy(chunk[4:], data)
 				if err := writePTPIPPacket(conn, ptpipEndData, chunk); err != nil {
 					return
+				}
+			case ptpOpCanonGetViewFinder:
+				if s.ActiveProfile().ID == "canon-70d" {
+					s.mu.RLock()
+					fp := s.frameProvider
+					s.mu.RUnlock()
+					var frame []byte
+					if fp != nil {
+						frame = fp()
+					}
+					if s.bus != nil {
+						s.bus.Log("ptpip", events.LevelInfo, fmt.Sprintf("GetViewFinderData via gphoto2 (canon-70d, %d bytes)", len(frame)))
+					}
+					start := make([]byte, 12)
+					binary.LittleEndian.PutUint32(start[0:4], txID)
+					binary.LittleEndian.PutUint64(start[4:12], uint64(len(frame)))
+					if err := writePTPIPPacket(conn, ptpipStartData, start); err != nil {
+						return
+					}
+					chunk := make([]byte, 4+len(frame))
+					binary.LittleEndian.PutUint32(chunk[0:4], txID)
+					copy(chunk[4:], frame)
+					if err := writePTPIPPacket(conn, ptpipEndData, chunk); err != nil {
+						return
+					}
 				}
 			case ptpOpInitiateCapture:
 				if s.bus != nil {

@@ -68,6 +68,13 @@ func (r *agentRuntime) Start(cfg config.Config) {
 			GphotoEnv:    camera.GphotoEnv(gp),
 		}
 	}))
+	ptpipSim.SetFrameProvider(func() []byte {
+		frame, _, fresh := lv.LatestFrame(5 * time.Second)
+		if !fresh {
+			return nil
+		}
+		return frame
+	})
 	simStore := printer.NewSimStore("./simulated-prints")
 	apiPrinter := printer.NewPrinter(cfg.PrintDryRun, cfg.PrinterName, r.bus)
 	osPrinter := printer.NewOSPrinter(cfg.PrinterName, r.bus)

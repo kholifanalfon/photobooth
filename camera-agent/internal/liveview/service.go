@@ -167,7 +167,7 @@ func (s *Service) HandleLiveView(w http.ResponseWriter, r *http.Request) {
 		}
 		interval := time.Second / time.Duration(fps)
 		if s.bus != nil {
-			s.bus.Log("cam", events.LevelInfo, fmt.Sprintf("live preview stream started (source=%s ~%d FPS)", info.ProfileModel, fps))
+			s.bus.Log("cam", events.LevelInfo, fmt.Sprintf("live preview stream started (direct-sim, no gphoto2, model=%s ~%d FPS)", info.ProfileModel, fps))
 		}
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
@@ -202,7 +202,7 @@ func (s *Service) HandleLiveView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.bus != nil {
-		s.bus.Log("gphoto", events.LevelInfo, fmt.Sprintf("live preview stream started (ptpip:%s)", ip))
+		s.bus.Log("gphoto", events.LevelInfo, fmt.Sprintf("live preview stream started via gphoto2 (ptpip:%s)", ip))
 	}
 	cmd := exec.CommandContext(r.Context(), gphotoPath, "--port=ptpip:"+ip, "--capture-movie", "--stdout")
 	if len(info.GphotoEnv) > 0 {
