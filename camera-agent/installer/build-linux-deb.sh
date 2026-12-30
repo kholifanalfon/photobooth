@@ -38,7 +38,7 @@ Name=Photobooth Agent
 Comment=Photobooth camera, FTP, and liveview agent
 Exec=/usr/local/bin/photobooth-agent
 Icon=photobooth-agent
-Terminal=true
+Terminal=false
 Type=Application
 Categories=Graphics;Photography;
 EOF

@@ -36,7 +36,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	a.Settings().SetTheme(&darkroomTheme{})
 
 	w := a.NewWindow("Photobooth Agent")
-	w.Resize(fyne.NewSize(980, 620))
+	w.Resize(fyne.NewSize(1040, 760))
 
 	if onStart != nil {
 		onStart(cfg)
@@ -225,6 +225,72 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			}()
 		}
 
+		var supportedCameras []string
+		var filteredCameras []string
+
+		cameraList := widget.NewList(
+			func() int { return len(filteredCameras) },
+			func() fyne.CanvasObject { return widget.NewLabel("Camera name") },
+			func(id widget.ListItemID, obj fyne.CanvasObject) {
+				obj.(*widget.Label).SetText(filteredCameras[id])
+			},
+		)
+		cameraList.OnSelected = func(id widget.ListItemID) {
+			if id < 0 || id >= len(filteredCameras) {
+				return
+			}
+			camName := filteredCameras[id]
+			gphotoOutput.SetText(fmt.Sprintf("Memuat abilities untuk %q (tanpa perlu connect kamera)...", camName))
+			go func() {
+				res := runGphotoCommand(gphotoPath, "abilities", "--abilities", "--camera", camName, "--port", "usb:")
+				fyne.Do(func() {
+					if res.Err != nil {
+						gphotoOutput.SetText(fmt.Sprintf("Error (%s): %v\n\n%s", camName, res.Err, res.Output))
+						bus.Log("gphoto2", levelError, fmt.Sprintf("abilities %s failed: %v", camName, res.Err))
+						return
+					}
+					gphotoOutput.SetText(fmt.Sprintf("=== %s ===\n\n%s", camName, res.Output))
+					bus.Log("gphoto2", levelInfo, fmt.Sprintf("abilities %s ok (%s)", camName, res.Duration.Round(10*1e6)))
+				})
+			}()
+		}
+
+		filterEntry := widget.NewEntry()
+		filterEntry.SetPlaceHolder("Cari kamera (mis. Canon EOS, Sony, Nikon)...")
+		filterEntry.OnChanged = func(q string) {
+			if len(supportedCameras) == 0 {
+				return
+			}
+			matches := filterCameras(supportedCameras, q)
+			if len(matches) > 200 {
+				matches = matches[:200]
+			}
+			filteredCameras = matches
+			cameraList.UnselectAll()
+			cameraList.Refresh()
+			if len(matches) == 0 {
+				gphotoOutput.SetText("Tidak ada kamera yang cocok dengan pencarian.")
+			} else {
+				gphotoOutput.SetText(fmt.Sprintf("%d kamera ditemukan. Klik nama kamera di kiri untuk melihat detail abilities.", len(matches)))
+			}
+		}
+
+		listCamBtn := widget.NewButton("List Cameras", func() {
+			gphotoOutput.SetText("Memuat daftar kamera yang didukung gphoto2...")
+			go func() {
+				res := runGphotoCommand(gphotoPath, "list-cameras", "--list-cameras")
+				fyne.Do(func() {
+					if res.Err != nil {
+						gphotoOutput.SetText(fmt.Sprintf("Error: %v\n\n%s", res.Err, res.Output))
+						bus.Log("gphoto2", levelError, fmt.Sprintf("list-cameras failed: %v", res.Err))
+						return
+					}
+					supportedCameras = res.Cameras
+					filterEntry.OnChanged(filterEntry.Text)
+					bus.Log("gphoto2", levelInfo, fmt.Sprintf("list-cameras ok (%d cameras)", len(supportedCameras)))
+				})
+			}()
+		})
 		detectBtn := widget.NewButton("Auto Detect", func() { runAction("auto-detect", "--auto-detect") })
 		abilitiesBtn := widget.NewButton("Abilities", func() { runAction("abilities", "--abilities") })
 		summaryBtn := widget.NewButton("Summary", func() { runAction("summary", "--summary") })
@@ -242,31 +308,82 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 				container.NewVBox(makeMuted("Camera mode"), modeSelect),
 				container.NewVBox(makeMuted("Camera IP (Wi-Fi PTP/IP)"), ipEntry),
 			),
-			makeLedgerRow("Watch folder", cfg.WatchDir, fmt.Sprintf("Poll: %s", cfg.PollInterval)),
-			container.NewHBox(captureBtn),
+			container.NewHBox(
+				makeLedgerRow("Watch folder", cfg.WatchDir, fmt.Sprintf("Poll: %s", cfg.PollInterval)),
+				layout.NewSpacer(),
+				captureBtn,
+			),
 			makeHairline(),
-			makeMuted("gphoto2 tools & abilities"),
-			gphotoStatus,
-			container.NewHBox(detectBtn, abilitiesBtn, summaryBtn),
+			container.NewHBox(makeMuted("gphoto2 tools & abilities"), layout.NewSpacer(), gphotoStatus),
+			container.NewHBox(listCamBtn, detectBtn, abilitiesBtn, summaryBtn),
+			filterEntry,
 		)
+
+		split := container.NewHSplit(cameraList, container.NewVScroll(gphotoOutput))
+		split.Offset = 0.42
 
 		return container.NewPadded(container.NewBorder(
 			controls,
 			nil, nil, nil,
-			container.NewVScroll(gphotoOutput),
+			split,
 		))
 	}
 
 	buildPrinter := func() fyne.CanvasObject {
-		state := "Disabled"
-		if cfg.EnablePrint {
-			state = "Enabled"
+		scheme := "http"
+		if cfg.UseHTTPS {
+			scheme = "https"
 		}
+		endpointURL := fmt.Sprintf("%s://%s:%s/api/print", scheme, localIP, cfg.SimPort)
+		simURL := fmt.Sprintf("%s://%s:%s/print-sim", scheme, localIP, cfg.SimPort)
+
+		statusLbl := widget.NewLabel("")
+		statusLbl.Wrapping = fyne.TextWrapWord
+		updateStatus := func() {
+			if cfg.EnablePrint {
+				mode := "Active"
+				if cfg.PrintDryRun {
+					mode = "Dry run"
+				}
+				statusLbl.SetText(fmt.Sprintf("%s (Direct LAN / SSE)\nEndpoint : %s\nPrint Sim: %s", mode, endpointURL, simURL))
+			} else {
+				statusLbl.SetText("Off — aktifkan checkbox di atas untuk cetak otomatis via Direct LAN / SSE.")
+			}
+		}
+		updateStatus()
+
+		enableCheck := widget.NewCheck("Enable Printer Agent (auto-print Direct LAN / SSE)", func(checked bool) {
+			cfg.EnablePrint = checked
+			updateStatus()
+			if checked {
+				bus.Log("printer", levelInfo, "Printer agent enabled (Direct LAN / SSE)")
+			} else {
+				bus.Log("printer", levelInfo, "Printer agent disabled")
+			}
+		})
+		enableCheck.SetChecked(cfg.EnablePrint)
+
+		dryRunCheck := widget.NewCheck("Dry run (simulasi cetak tanpa mengirim ke printer fisik)", func(checked bool) {
+			cfg.PrintDryRun = checked
+			updateStatus()
+		})
+		dryRunCheck.SetChecked(cfg.PrintDryRun)
+
+		printerEntry := widget.NewEntry()
+		printerEntry.SetPlaceHolder("EPSON L3250 Series")
+		printerEntry.SetText(cfg.PrinterName)
+		printerEntry.OnChanged = func(val string) {
+			cfg.PrinterName = strings.TrimSpace(val)
+		}
+
 		return container.NewPadded(container.NewVBox(
 			makeHeading("Printer"),
 			makeHairline(),
-			makeLedgerRow("Default printer", cfg.PrinterName, state),
-			makeLedgerRow("WebSocket", cfg.PrintWSURL, fmt.Sprintf("Dry run: %v", cfg.PrintDryRun)),
+			enableCheck,
+			dryRunCheck,
+			container.NewVBox(makeMuted("Default printer"), printerEntry),
+			makeHairline(),
+			statusLbl,
 		))
 	}
 
@@ -325,6 +442,18 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 	}
 
 	content := container.NewStack(buildDashboard())
+	navButtons := make(map[guiPage]*widget.Button, 5)
+
+	updateNavActive := func(active guiPage) {
+		for p, b := range navButtons {
+			if p == active {
+				b.Importance = widget.MediumImportance
+			} else {
+				b.Importance = widget.LowImportance
+			}
+			b.Refresh()
+		}
+	}
 
 	setPage := func(p guiPage) {
 		activePage = p
@@ -341,6 +470,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			content.Objects = []fyne.CanvasObject{buildSettings()}
 		}
 		content.Refresh()
+		updateNavActive(p)
 		_ = activePage
 	}
 
@@ -348,6 +478,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		b := widget.NewButtonWithIcon(label, icon, func() { setPage(p) })
 		b.Alignment = widget.ButtonAlignLeading
 		b.Importance = widget.LowImportance
+		navButtons[p] = b
 		return b
 	}
 

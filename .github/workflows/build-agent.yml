@@ -49,7 +49,16 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols
 
+      - name: Build photobooth-agent with Fyne GUI (Windows, no console)
+        if: matrix.os == 'windows'
+        env:
+          CGO_ENABLED: "1"
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+        run: go build -tags gui -ldflags "-H=windowsgui" -o dist/${{ matrix.output }} .
+
       - name: Build photobooth-agent with Fyne GUI
+        if: matrix.os != 'windows'
         env:
           CGO_ENABLED: "1"
           GOOS: ${{ matrix.os }}
