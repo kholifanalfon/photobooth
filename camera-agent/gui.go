@@ -134,11 +134,11 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 		lv.TextStyle = fyne.TextStyle{Bold: true, Monospace: true}
 		lv.TextSize = 12
 
-		msg := canvas.NewText(fmt.Sprintf("[%s] %s", e.Tag, e.Message), colorInk)
+		msg := widget.NewLabel(fmt.Sprintf("[%s] %s", e.Tag, e.Message))
+		msg.Wrapping = fyne.TextWrapWord
 		msg.TextStyle = fyne.TextStyle{Monospace: true}
-		msg.TextSize = 12
 
-		return container.NewHBox(ts, lv, msg)
+		return container.NewBorder(nil, nil, container.NewHBox(ts, lv), nil, msg)
 	}
 
 	// Live colored log containers updated from EventBus
@@ -384,7 +384,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			makeHairline(),
 			makeMuted("Activity"),
 		)
-		right := container.NewBorder(rightTop, nil, nil, nil, container.NewScroll(activityBox))
+		right := container.NewBorder(rightTop, nil, nil, nil, container.NewVScroll(activityBox))
 
 		return container.NewPadded(container.NewHSplit(left, right))
 	}
@@ -745,7 +745,7 @@ func runGUIAtPage(cfg *Config, localIP string, bus *EventBus, onStart func(*Conf
 			refreshData()
 		})
 		header := container.NewHBox(makeHeading("Logs"), layout.NewSpacer(), copyLogsBtn, clearBtn)
-		scroll := container.NewScroll(logsBox)
+		scroll := container.NewVScroll(logsBox)
 		return container.NewPadded(container.NewBorder(
 			container.NewVBox(header, makeHairline()),
 			nil, nil, nil,
