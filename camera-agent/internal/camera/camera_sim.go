@@ -404,6 +404,7 @@ const cameraSimHTML = `<!doctype html>
           captureSource = 'ImageCapture';
         }
       } catch (e) {
+        addLog('ImageCapture fallback: ' + (e && e.message ? e.message : e), 'err');
         dataUrl = '';
         captureSource = 'canvas';
       }
