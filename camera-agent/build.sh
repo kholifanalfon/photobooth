@@ -3,14 +3,28 @@ set -euo pipefail
 
 mkdir -p dist
 rm -f dist/camera-agent-*
+HOST_OS="$(go env GOOS)"
+build_agent() {
+  local target_os="$1"
+  local target_arch="$2"
+  local output="$3"
+  if [ "$target_os" = "$HOST_OS" ] || [ "${CGO_ENABLED:-0}" = "1" ]; then
+    echo "  -> $output (GUI enabled)"
+    GOOS="$target_os" GOARCH="$target_arch" go build -tags gui -o "$output" .
+  else
+    echo "  -> $output (cross-compile without CGO; no GUI — use GitHub Actions for native GUI build)"
+    GOOS="$target_os" GOARCH="$target_arch" go build -o "$output" .
+  fi
+}
+
 echo "Building photobooth-agent binaries..."
-GOOS=windows GOARCH=amd64 go build -o dist/photobooth-agent-windows-amd64.exe .
+build_agent windows amd64 dist/photobooth-agent-windows-amd64.exe
 GOOS=windows GOARCH=amd64 go build -o dist/photobooth-gphoto-daemon-windows-amd64.exe ./gphoto-daemon
-GOOS=darwin  GOARCH=arm64 go build -o dist/photobooth-agent-macos-arm64 .
+build_agent darwin  arm64 dist/photobooth-agent-macos-arm64
 GOOS=darwin  GOARCH=arm64 go build -o dist/photobooth-gphoto-daemon-macos-arm64 ./gphoto-daemon
-GOOS=darwin  GOARCH=amd64 go build -o dist/photobooth-agent-macos-amd64 .
+build_agent darwin  amd64 dist/photobooth-agent-macos-amd64
 GOOS=darwin  GOARCH=amd64 go build -o dist/photobooth-gphoto-daemon-macos-amd64 ./gphoto-daemon
-GOOS=linux   GOARCH=amd64 go build -o dist/photobooth-agent-linux-amd64 .
+build_agent linux   amd64 dist/photobooth-agent-linux-amd64
 
 chmod +x dist/photobooth-agent-macos-arm64 dist/photobooth-agent-macos-amd64 dist/photobooth-agent-linux-amd64 dist/photobooth-gphoto-daemon-macos-arm64 dist/photobooth-gphoto-daemon-macos-amd64 "Run Camera Agent.command"
 

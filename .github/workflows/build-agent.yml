@@ -1,0 +1,63 @@
+name: Build Photobooth Agent (GUI)
+
+on:
+  push:
+    branches: [main, feat/fyne-ui]
+    paths:
+      - "camera-agent/**"
+      - ".github/workflows/build-agent.yml"
+  pull_request:
+    paths:
+      - "camera-agent/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }} / ${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            os: linux
+            arch: amd64
+            output: photobooth-agent-linux-amd64
+          - runner: macos-latest
+            os: darwin
+            arch: arm64
+            output: photobooth-agent-macos-arm64
+          - runner: windows-latest
+            os: windows
+            arch: amd64
+            output: photobooth-agent-windows-amd64.exe
+
+    defaults:
+      run:
+        working-directory: camera-agent
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: camera-agent/go.mod
+
+      - name: Install Linux GUI dependencies
+        if: matrix.os == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev wayland-protocols
+
+      - name: Build photobooth-agent with Fyne GUI
+        env:
+          CGO_ENABLED: "1"
+          GOOS: ${{ matrix.os }}
+          GOARCH: ${{ matrix.arch }}
+        run: go build -tags gui -o dist/${{ matrix.output }} .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.output }}
+          path: camera-agent/dist/${{ matrix.output }}

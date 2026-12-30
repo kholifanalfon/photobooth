@@ -1405,6 +1405,8 @@ func main() {
 	printTLSInsecure := flag.Bool("print-tls-insecure", false, "Skip TLS verification for local IP WSS")
 	printDryRun := flag.Bool("print-dry-run", false, "Simulate silent printing without sending to printer")
 	noPrompt := flag.Bool("no-prompt", false, "Skip interactive TUI setup wizard")
+	useGUI := flag.Bool("gui", guiDefaultEnabled, "Launch Fyne darkroom desktop GUI (default true on -tags gui builds)")
+	guiStartPage := flag.String("gui-page", "dashboard", "Initial GUI page: dashboard, camera, printer, logs, settings")
 	doUpdate := flag.Bool("update", false, "Download and install the latest photobooth-agent binary from GitHub Release")
 	pollMs := flag.Int("poll-ms", 250, "Folder poll interval in milliseconds")
 	flag.Parse()
@@ -1592,6 +1594,55 @@ func main() {
 
 			time.Sleep(activeCfg.PollInterval)
 		}
+	}
+
+	if *useGUI {
+		prevLogOut := log.Writer()
+		log.SetOutput(LogWriter{bus: bus})
+		log.SetFlags(0)
+		defer log.SetOutput(prevLogOut)
+
+		var startOnce sync.Once
+		seen := make(map[string]bool)
+		var mu sync.Mutex
+		go startSimulatorServer(cfg, localIP, hub, seen, &mu, client, bus)
+
+		onStart := func(selected *Config) {
+			cfgCopy := *selected
+			startOnce.Do(func() {
+				go func() {
+					bus.Log("agent", levelInfo, fmt.Sprintf("started (mode=%s, https=%v, print=%v)", cfgCopy.CameraMode, cfgCopy.UseHTTPS, cfgCopy.EnablePrint))
+					go startMinimalFTPServer(cfgCopy, localIP)
+					if cfgCopy.EnablePrint && cfgCopy.PrintWSURL != "" && cfgCopy.PrintToken != "" {
+						go runPrintAgent(&cfgCopy)
+					}
+					runWatcher(cfgCopy, false)
+				}()
+			})
+		}
+
+		initialPage := pageDashboard
+		switch strings.ToLower(*guiStartPage) {
+		case "camera":
+			initialPage = pageCamera
+		case "printer":
+			initialPage = pagePrinter
+		case "logs":
+			initialPage = pageLogs
+		case "settings":
+			initialPage = pageSettings
+		}
+
+		if err := runGUIAtPage(&cfg, localIP, bus, onStart, func() {
+			hub.broadcast("remote-shutter", map[string]any{
+				"timestamp": time.Now().UnixMilli(),
+				"mode":      "sim-test",
+			})
+		}, initialPage); err != nil {
+			log.SetOutput(prevLogOut)
+			log.Fatalf("[photobooth-agent] GUI error: %v", err)
+		}
+		return
 	}
 
 	if isTTY {
