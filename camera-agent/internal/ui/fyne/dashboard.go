@@ -10,6 +10,8 @@ import (
 	"image/jpeg"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -33,24 +35,46 @@ func (u *appUI) buildDashboardPage(pageCtx context.Context) fyne.CanvasObject {
 		makeLedgerRow("Watch Dir", truncateMiddle(u.cfg.WatchDir, 30), colorStone),
 	)
 
-	makeEndpointRow := func(label, url string) fyne.CanvasObject {
+	makeEndpointRow := func(label, valText string) fyne.CanvasObject {
 		lbl := canvas.NewText(label, colorStone)
 		lbl.TextSize = 11
-		val := canvas.NewText(url, colorInk)
+		val := canvas.NewText(valText, colorInk)
 		val.TextSize = 11
 		val.TextStyle = fyne.TextStyle{Monospace: true}
-		copyBtn := widget.NewButton("Copy", func() {
-			u.win.Clipboard().SetContent(url)
+
+		var copyBtn *widget.Button
+		copyBtn = widget.NewButton("Copy", func() {
+			u.win.Clipboard().SetContent(valText)
+			copyBtn.SetText("Copied")
+			go func() {
+				time.Sleep(1500 * time.Millisecond)
+				fyne.Do(func() { copyBtn.SetText("Copy") })
+			}()
 		})
 		copyBtn.Importance = widget.LowImportance
-		return container.NewBorder(nil, nil, nil, copyBtn, container.NewVBox(lbl, val))
+
+		actions := []fyne.CanvasObject{copyBtn}
+		if strings.HasPrefix(valText, "http://") || strings.HasPrefix(valText, "https://") {
+			openBtn := widget.NewButton("Open", func() {
+				if parsed, err := url.Parse(valText); err == nil {
+					_ = u.fyneApp.OpenURL(parsed)
+				}
+			})
+			openBtn.Importance = widget.LowImportance
+			actions = append([]fyne.CanvasObject{openBtn}, actions...)
+		}
+		return container.NewBorder(nil, nil, nil, container.NewHBox(actions...), container.NewVBox(lbl, val))
 	}
 
 	endpoints := container.NewVBox(
 		makeEndpointRow("Web UI", baseURL+"/"),
+		makeHairline(),
 		makeEndpointRow("Kamera Sim", baseURL+"/camera-sim"),
+		makeHairline(),
 		makeEndpointRow("Print Sim", baseURL+"/print-sim"),
+		makeHairline(),
 		makeEndpointRow("Liveview", baseURL+"/liveview"),
+		makeHairline(),
 		makeEndpointRow("FTP Credentials", "photobooth / 1234"),
 	)
 
