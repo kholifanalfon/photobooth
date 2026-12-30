@@ -4,10 +4,14 @@ package fyneui
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -28,11 +32,11 @@ func (u *appUI) buildPrinterPage() fyne.CanvasObject {
 	printerEntry.SetText(u.cfg.PrinterName)
 	printerEntry.SetPlaceHolder("EPSON L3250 Series")
 
-	status := makeMuted("Perubahan memerlukan Apply & Restart di Settings agar WS agent memuat ulang.")
+	status := makeMuted("Apply & Restart di Settings untuk memuat ulang WS agent.")
 	saveBtn := widget.NewButton("Simpan Printer", func() {
 		u.cfg.PrinterName = strings.TrimSpace(printerEntry.Text)
 		u.saveCfg()
-		status.Text = "Konfigurasi printer tersimpan."
+		status.Text = "Tersimpan."
 		status.Refresh()
 	})
 	saveBtn.Importance = widget.HighImportance
@@ -41,22 +45,54 @@ func (u *appUI) buildPrinterPage() fyne.CanvasObject {
 	if u.cfg.UseHTTPS {
 		scheme = "https"
 	}
-	urls := newSelectableText(fmt.Sprintf(
-		"Print Sim URL : %s://%s:%s/print-sim\nDirect LAN API: %s://%s:%s/api/print",
-		scheme, u.localIP, u.cfg.SimPort, scheme, u.localIP, u.cfg.SimPort,
-	), true)
+	baseURL := fmt.Sprintf("%s://%s:%s", scheme, u.localIP, u.cfg.SimPort)
 
-	return container.NewVScroll(container.NewVBox(
-		makeHeading("Printer"),
-		makeHairline(),
+	makeURLRow := func(label, valText string) fyne.CanvasObject {
+		lbl := canvas.NewText(label, colorStone)
+		lbl.TextSize = 11
+		val := canvas.NewText(valText, colorInk)
+		val.TextSize = 11
+		val.TextStyle = fyne.TextStyle{Monospace: true}
+
+		var copyBtn *widget.Button
+		copyBtn = widget.NewButton("Copy", func() {
+			u.win.Clipboard().SetContent(valText)
+			copyBtn.SetText("Copied")
+			go func() {
+				time.Sleep(1500 * time.Millisecond)
+				fyne.Do(func() { copyBtn.SetText("Copy") })
+			}()
+		})
+		copyBtn.Importance = widget.LowImportance
+
+		openBtn := widget.NewButton("Open", func() {
+			if parsed, err := url.Parse(valText); err == nil {
+				_ = u.fyneApp.OpenURL(parsed)
+			}
+		})
+		openBtn.Importance = widget.LowImportance
+
+		return container.NewBorder(nil, nil, nil, container.NewHBox(openBtn, copyBtn), container.NewVBox(lbl, val))
+	}
+
+	leftCol := container.NewVBox(
+		makeMuted("Konfigurasi Printer"),
 		enableCheck,
 		dryRunCheck,
+		makeHairline(),
 		makeMuted("Nama Printer Default"),
 		printerEntry,
-		saveBtn,
-		status,
-		makeHairline(),
+		container.NewHBox(layout.NewSpacer(), status, saveBtn),
+	)
+	rightCol := container.NewVBox(
 		makeMuted("URL Simulasi & API Lokal"),
-		urls,
+		makeURLRow("Print Sim URL", baseURL+"/print-sim"),
+		makeHairline(),
+		makeURLRow("Direct LAN API", baseURL+"/api/print"),
+	)
+
+	header := container.NewVBox(makeHeading("Printer"), makeHairline())
+	return container.NewBorder(header, nil, nil, nil, container.NewVScroll(
+		container.NewGridWithColumns(2, leftCol, rightCol),
 	))
 }
